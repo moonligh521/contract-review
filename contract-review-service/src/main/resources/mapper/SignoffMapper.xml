@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.SignoffMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.SignoffEntity">
+        <id property="id" column="id"/>
+        <result property="reviewId" column="review_id"/>
+        <result property="reviewerId" column="reviewer_id"/>
+        <result property="decision" column="decision"/>
+        <result property="outcome" column="outcome"/>
+        <result property="comment" column="comment"/>
+        <result property="reviewPackageSha256" column="review_package_sha256"/>
+        <result property="acknowledgeRedLines" column="acknowledge_red_lines"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT id, review_id, reviewer_id, decision, outcome, comment, review_package_sha256, acknowledge_red_lines, created_at
+        FROM signoff
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO signoff (id, review_id, reviewer_id, decision, outcome, comment, review_package_sha256, acknowledge_red_lines, created_at)
+        VALUES (#{id}, #{reviewId}, #{reviewerId}, #{decision}, #{outcome}, #{comment}, #{reviewPackageSha256}, #{acknowledgeRedLines}, #{createdAt})
+    </insert>
+
+</mapper>

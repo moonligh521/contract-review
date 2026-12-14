@@ -1,0 +1,479 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.ContractReviewSchemaMapper">
+
+    <update id="ensureMatter">
+        CREATE TABLE IF NOT EXISTS matter (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  tenant_id VARCHAR(64) NOT NULL COMMENT '租户；第一期固定 example',
+  title VARCHAR(200) NOT NULL COMMENT '事项标题',
+  contract_type TINYINT NOT NULL COMMENT '合同类型：1买卖 2采购 3劳动',
+  stance TINYINT NOT NULL COMMENT '立场：1甲方 2乙方 3中立',
+  posture TINYINT NOT NULL COMMENT '口径：1克制 2常规 3强势',
+  legal_as_of_date DATE NOT NULL COMMENT '法律适用基准日',
+  created_by VARCHAR(64) NOT NULL COMMENT '创建人',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+  PRIMARY KEY (id),
+  KEY idx_matter_tenant_created (tenant_id, created_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='审查事项'
+    </update>
+
+    <update id="ensureDocument">
+        CREATE TABLE IF NOT EXISTS document (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  matter_id BIGINT NOT NULL COMMENT '事项ID',
+  role TINYINT NOT NULL DEFAULT 1 COMMENT '文档角色：1主合同 2附件 3补充协议',
+  file_name VARCHAR(255) NOT NULL COMMENT '原始文件名',
+  media_type VARCHAR(128) NOT NULL COMMENT 'MIME类型',
+  file_sha256 CHAR(64) NOT NULL COMMENT '原始文件哈希',
+  content_sha256 CHAR(64) NULL COMMENT '规范文本哈希',
+  canonical_text MEDIUMTEXT NULL COMMENT '规范文本',
+  original_bytes MEDIUMBLOB NOT NULL COMMENT '原始文件字节',
+  parse_status TINYINT NOT NULL DEFAULT 1 COMMENT '解析状态：1待解析 2解析中 3就绪 4失败 5结构不支持',
+  segment_mode TINYINT NULL COMMENT '切分模式：1标题 2段落回退',
+  failure_code VARCHAR(64) NULL COMMENT '失败码',
+  failure_message VARCHAR(500) NULL COMMENT '失败说明',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+  PRIMARY KEY (id),
+  KEY idx_document_matter (matter_id, id),
+  KEY idx_document_file_sha (matter_id, file_sha256),
+  CONSTRAINT fk_document_matter FOREIGN KEY (matter_id) REFERENCES matter (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='合同文档'
+    </update>
+
+    <update id="ensureSourceAnchor">
+        CREATE TABLE IF NOT EXISTS source_anchor (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  document_id BIGINT NOT NULL COMMENT '文档ID',
+  source_unit_code VARCHAR(128) NOT NULL COMMENT '来源单元业务码',
+  document_part TINYINT NOT NULL COMMENT '文档部件：1正文 2页眉 3页脚 4批注 5脚注 6尾注 7表格',
+  run_start INT NOT NULL COMMENT '来源run起点',
+  run_end INT NOT NULL COMMENT '来源run终点',
+  source_text TEXT NOT NULL COMMENT '来源文本',
+  canonical_start INT NOT NULL COMMENT '规范文本起点',
+  canonical_end INT NOT NULL COMMENT '规范文本终点',
+  included_in_review TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否纳入审查',
+  exclusion_reason TINYINT NULL COMMENT '排除原因：1一期排除 2空 3不支持',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_source_anchor_doc_unit (document_id, source_unit_code),
+  KEY idx_source_anchor_canonical (document_id, canonical_start, canonical_end),
+  CONSTRAINT fk_source_anchor_document FOREIGN KEY (document_id) REFERENCES document (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='DOCX来源锚点'
+    </update>
+
+    <update id="ensureClause">
+        CREATE TABLE IF NOT EXISTS clause (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  document_id BIGINT NOT NULL COMMENT '文档ID',
+  clause_code VARCHAR(64) NOT NULL COMMENT '文档内条款业务码',
+  heading VARCHAR(500) NULL COMMENT '标题',
+  char_start INT NOT NULL COMMENT '规范文本起点',
+  char_end INT NOT NULL COMMENT '规范文本终点',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_clause_doc_code (document_id, clause_code),
+  KEY idx_clause_range (document_id, char_start, char_end),
+  CONSTRAINT fk_clause_document FOREIGN KEY (document_id) REFERENCES document (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='合同条款'
+    </update>
+
+    <update id="ensureEntityCell">
+        CREATE TABLE IF NOT EXISTS entity_cell (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  document_id BIGINT NOT NULL COMMENT '文档ID',
+  clause_id BIGINT NULL COMMENT '条款主键',
+  entity_type TINYINT NOT NULL COMMENT '要素类型',
+  source TINYINT NOT NULL COMMENT '来源：1规则 2模型 3律师',
+  status TINYINT NOT NULL COMMENT '状态：1候选 2接受 3拒绝 4冲突',
+  value_type TINYINT NOT NULL COMMENT '值类型：1文本 2数值 3日期 4布尔',
+  text_value VARCHAR(1000) NULL COMMENT '文本值',
+  number_value DECIMAL(24,6) NULL COMMENT '数值',
+  date_value DATE NULL COMMENT '日期值',
+  bool_value TINYINT(1) NULL COMMENT '布尔值',
+  liability_cap_basis TINYINT NULL COMMENT '责任上限基数',
+  raw_text VARCHAR(1000) NULL COMMENT '原文切片',
+  char_start INT NULL COMMENT '原文起点',
+  char_end INT NULL COMMENT '原文终点',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+  PRIMARY KEY (id),
+  KEY idx_entity_cell_lookup (document_id, clause_id, entity_type, status),
+  CONSTRAINT fk_entity_cell_document FOREIGN KEY (document_id) REFERENCES document (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_entity_cell_clause FOREIGN KEY (clause_id) REFERENCES clause (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='抽取要素单元格'
+    </update>
+
+    <update id="ensurePlaybook">
+        CREATE TABLE IF NOT EXISTS playbook (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  playbook_code VARCHAR(64) NOT NULL COMMENT '规则包业务编码',
+  version INT NOT NULL COMMENT '版本号',
+  contract_type TINYINT NOT NULL COMMENT '合同类型',
+  stance TINYINT NOT NULL COMMENT '立场',
+  posture TINYINT NOT NULL COMMENT '口径',
+  status TINYINT NOT NULL DEFAULT 1 COMMENT '状态：1草稿 2已校验 3已发布',
+  content_sha256 CHAR(64) NOT NULL COMMENT '内容哈希',
+  body_json JSON NOT NULL COMMENT '不可变规则包正文',
+  created_by VARCHAR(64) NOT NULL COMMENT '创建人',
+  validated_at DATETIME(3) NULL COMMENT '校验时间',
+  published_at DATETIME(3) NULL COMMENT '发布时间',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_playbook_code_version (playbook_code, version),
+  KEY idx_playbook_filter (contract_type, stance, status, id),
+  KEY idx_playbook_hash (content_sha256)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='审查规则包'
+    </update>
+
+    <update id="ensureReview">
+        CREATE TABLE IF NOT EXISTS review (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  matter_id BIGINT NOT NULL COMMENT '事项ID',
+  document_id BIGINT NOT NULL COMMENT '文档ID',
+  playbook_id BIGINT NOT NULL COMMENT '规则包主键',
+  playbook_code VARCHAR(64) NOT NULL COMMENT '规则包编码快照',
+  playbook_version INT NOT NULL COMMENT '规则包版本快照',
+  stage TINYINT NOT NULL DEFAULT 1 COMMENT '阶段：1入库 2切分 3抽取 4判定 5修订 6签核 7失败',
+  segmenter_version VARCHAR(64) NULL COMMENT '切分器版本',
+  model_id VARCHAR(128) NULL COMMENT '模型标识',
+  failure_code VARCHAR(64) NULL COMMENT '失败码',
+  failure_message VARCHAR(500) NULL COMMENT '失败说明',
+  failed_stage TINYINT NULL COMMENT '失败阶段',
+  review_package_sha256 CHAR(64) NULL COMMENT '审查包哈希',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+  PRIMARY KEY (id),
+  KEY idx_review_matter (matter_id, created_at, id),
+  KEY idx_review_document (document_id, id),
+  KEY idx_review_stage (stage, updated_at, id),
+  CONSTRAINT fk_review_matter FOREIGN KEY (matter_id) REFERENCES matter (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_review_document FOREIGN KEY (document_id) REFERENCES document (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_review_playbook FOREIGN KEY (playbook_id) REFERENCES playbook (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='合同审查'
+    </update>
+
+    <update id="ensureExecutionSnapshot">
+        CREATE TABLE IF NOT EXISTS execution_snapshot (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  review_id BIGINT NOT NULL COMMENT '审查ID',
+  playbook_content_sha256 CHAR(64) NOT NULL COMMENT '规则包哈希',
+  check_definition_sha256 CHAR(64) NOT NULL COMMENT '检查定义汇总哈希',
+  rule_engine_version VARCHAR(64) NOT NULL COMMENT '规则执行器版本',
+  app_build_version VARCHAR(64) NOT NULL COMMENT '应用构建版本',
+  git_commit VARCHAR(64) NULL COMMENT 'Git commit',
+  parser_version VARCHAR(64) NOT NULL COMMENT '解析器版本',
+  segmenter_version VARCHAR(64) NOT NULL COMMENT '切分器版本',
+  output_schema_version VARCHAR(64) NOT NULL COMMENT '输出Schema版本',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_execution_snapshot_review (review_id),
+  CONSTRAINT fk_execution_snapshot_review FOREIGN KEY (review_id) REFERENCES review (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='执行依赖快照'
+    </update>
+
+    <update id="ensureReviewStep">
+        CREATE TABLE IF NOT EXISTS review_step (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  review_id BIGINT NOT NULL COMMENT '审查ID',
+  stage TINYINT NOT NULL COMMENT '阶段',
+  input_sha256 CHAR(64) NOT NULL COMMENT '输入哈希',
+  output_sha256 CHAR(64) NOT NULL COMMENT '输出哈希',
+  prompt_sha256 CHAR(64) NULL COMMENT '提示词哈希',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_review_step_idempotent (review_id, stage, input_sha256),
+  CONSTRAINT fk_review_step_review FOREIGN KEY (review_id) REFERENCES review (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='审查阶段审计'
+    </update>
+
+    <update id="ensureCheckExecution">
+        CREATE TABLE IF NOT EXISTS check_execution (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  review_id BIGINT NOT NULL COMMENT '审查ID',
+  check_code VARCHAR(64) NOT NULL COMMENT '检查业务编码',
+  gate TINYINT NOT NULL COMMENT '门禁',
+  status TINYINT NOT NULL COMMENT '检查状态',
+  coverage_status TINYINT NOT NULL COMMENT '覆盖状态',
+  risk_type TINYINT NOT NULL COMMENT '风险性质',
+  severity TINYINT NOT NULL COMMENT '等级',
+  red_line TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否红线',
+  action TINYINT NOT NULL COMMENT '动作',
+  expected_clause_count INT NOT NULL DEFAULT 0 COMMENT '期望覆盖条款数',
+  completed_clause_count INT NOT NULL DEFAULT 0 COMMENT '已完成条款数',
+  failed_clause_count INT NOT NULL DEFAULT 0 COMMENT '失败条款数',
+  check_definition_sha256 CHAR(64) NOT NULL COMMENT '本检查定义哈希',
+  sort_order INT NOT NULL COMMENT '配置顺序',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_check_execution_review_check (review_id, check_code),
+  KEY idx_check_execution_order (review_id, sort_order, id),
+  CONSTRAINT fk_check_execution_review FOREIGN KEY (review_id) REFERENCES review (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='检查执行汇总'
+    </update>
+
+    <update id="ensureCheckCoverage">
+        CREATE TABLE IF NOT EXISTS check_coverage (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  check_execution_id BIGINT NOT NULL COMMENT '检查执行ID',
+  clause_id BIGINT NOT NULL COMMENT '条款主键',
+  execution_status TINYINT NOT NULL COMMENT '条款执行状态',
+  model_relation TINYINT NULL COMMENT '模型关系',
+  filter_code VARCHAR(64) NULL COMMENT '过滤器编码',
+  filter_version INT NULL COMMENT '过滤器版本',
+  filter_reason VARCHAR(500) NULL COMMENT '过滤原因',
+  error_code VARCHAR(64) NULL COMMENT '错误码',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_check_coverage_exec_clause (check_execution_id, clause_id),
+  CONSTRAINT fk_check_coverage_execution FOREIGN KEY (check_execution_id) REFERENCES check_execution (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_check_coverage_clause FOREIGN KEY (clause_id) REFERENCES clause (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='逐条款覆盖'
+    </update>
+
+    <update id="ensureCoverageEvidence">
+        CREATE TABLE IF NOT EXISTS coverage_evidence (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  check_coverage_id BIGINT NOT NULL COMMENT '覆盖记录ID',
+  quote VARCHAR(2000) NOT NULL COMMENT '证据原文',
+  char_start INT NOT NULL COMMENT '起点',
+  char_end INT NOT NULL COMMENT '终点',
+  sort_order INT NOT NULL DEFAULT 0 COMMENT '排序',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  KEY idx_coverage_evidence_parent (check_coverage_id, sort_order, id),
+  CONSTRAINT fk_coverage_evidence_coverage FOREIGN KEY (check_coverage_id) REFERENCES check_coverage (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='覆盖证据'
+    </update>
+
+    <update id="ensureFinding">
+        CREATE TABLE IF NOT EXISTS finding (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  review_id BIGINT NOT NULL COMMENT '审查ID',
+  check_execution_id BIGINT NOT NULL COMMENT '检查执行ID',
+  check_code VARCHAR(64) NOT NULL COMMENT '检查编码',
+  finding_kind TINYINT NOT NULL COMMENT '发现类型：1有条款 2缺失',
+  risk_type TINYINT NOT NULL COMMENT '风险性质',
+  status TINYINT NOT NULL COMMENT '状态',
+  severity TINYINT NOT NULL COMMENT '等级',
+  red_line TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否红线',
+  action TINYINT NOT NULL COMMENT '动作',
+  fact_date DATE NULL COMMENT '事实日期',
+  clause_id BIGINT NULL COMMENT '条款主键',
+  absence_coverage_check_execution_id BIGINT NULL COMMENT '缺失覆盖关联执行ID',
+  summary VARCHAR(1000) NOT NULL COMMENT '发现摘要',
+  dedup_key CHAR(64) NOT NULL COMMENT '去重键',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_finding_dedup (review_id, dedup_key),
+  KEY idx_finding_review_redline (review_id, red_line, status, id),
+  KEY idx_finding_hash_order (review_id, finding_kind, check_code, id),
+  CONSTRAINT fk_finding_review FOREIGN KEY (review_id) REFERENCES review (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_finding_check_execution FOREIGN KEY (check_execution_id) REFERENCES check_execution (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_finding_clause FOREIGN KEY (clause_id) REFERENCES clause (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_finding_absence_execution FOREIGN KEY (absence_coverage_check_execution_id) REFERENCES check_execution (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='审查发现'
+    </update>
+
+    <update id="ensureFindingEvidence">
+        CREATE TABLE IF NOT EXISTS finding_evidence (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  finding_id BIGINT NOT NULL COMMENT '发现ID',
+  quote VARCHAR(2000) NOT NULL COMMENT '证据原文',
+  char_start INT NOT NULL COMMENT '起点',
+  char_end INT NOT NULL COMMENT '终点',
+  sort_order INT NOT NULL DEFAULT 0 COMMENT '排序',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  KEY idx_finding_evidence_parent (finding_id, sort_order, id),
+  CONSTRAINT fk_finding_evidence_finding FOREIGN KEY (finding_id) REFERENCES finding (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='发现证据'
+    </update>
+
+    <update id="ensureLegalBasisSnapshot">
+        CREATE TABLE IF NOT EXISTS legal_basis_snapshot (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  law_name VARCHAR(200) NOT NULL COMMENT '法规名称',
+  issuing_authority VARCHAR(200) NOT NULL COMMENT '制定机关',
+  article_ref VARCHAR(100) NOT NULL COMMENT '条款项编号',
+  article_text MEDIUMTEXT NOT NULL COMMENT '法条原文',
+  publish_date DATE NOT NULL COMMENT '公布日期',
+  effective_date DATE NOT NULL COMMENT '施行日期',
+  repeal_date DATE NULL COMMENT '失效日期',
+  source_url VARCHAR(500) NOT NULL COMMENT '来源URL',
+  version_label VARCHAR(64) NOT NULL COMMENT '版本号',
+  source_verification TINYINT NOT NULL COMMENT '来源核验',
+  validity_status TINYINT NOT NULL COMMENT '效力状态',
+  temporal_applicability TINYINT NOT NULL COMMENT '时间适用',
+  governance_status TINYINT NOT NULL DEFAULT 1 COMMENT '治理状态：1草稿 2复核 3发布 4退役',
+  content_sha256 CHAR(64) NOT NULL COMMENT '内容哈希',
+  extra_json JSON NULL COMMENT '接口扩展字段',
+  supersedes_snapshot_id BIGINT NULL COMMENT '被替代旧快照',
+  created_by VARCHAR(64) NOT NULL COMMENT '创建人',
+  reviewed_by VARCHAR(64) NULL COMMENT '复核人',
+  published_by VARCHAR(64) NULL COMMENT '发布人',
+  reviewed_at DATETIME(3) NULL COMMENT '复核时间',
+  published_at DATETIME(3) NULL COMMENT '发布时间',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+  PRIMARY KEY (id),
+  KEY idx_legal_basis_status (governance_status, id),
+  KEY idx_legal_basis_hash (content_sha256),
+  KEY idx_legal_basis_law (law_name, article_ref, id),
+  CONSTRAINT fk_legal_basis_supersedes FOREIGN KEY (supersedes_snapshot_id) REFERENCES legal_basis_snapshot (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='法条快照'
+    </update>
+
+    <update id="ensureLegalBasisExtraJson">
+        ALTER TABLE legal_basis_snapshot
+            ADD COLUMN IF NOT EXISTS extra_json JSON NULL COMMENT '接口扩展字段'
+    </update>
+
+    <update id="ensureLegalBasisReviewRecord">
+        CREATE TABLE IF NOT EXISTS legal_basis_review_record (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  snapshot_id BIGINT NOT NULL COMMENT '快照ID',
+  decision TINYINT NOT NULL COMMENT '决定：1同意 2驳回',
+  comment VARCHAR(2000) NOT NULL COMMENT '意见',
+  reviewer_id VARCHAR(64) NOT NULL COMMENT '复核人',
+  expected_content_sha256 CHAR(64) NOT NULL COMMENT '期望内容哈希',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  KEY idx_legal_basis_review_snapshot (snapshot_id, created_at, id),
+  CONSTRAINT fk_legal_basis_review_snapshot FOREIGN KEY (snapshot_id) REFERENCES legal_basis_snapshot (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='法条复核记录'
+    </update>
+
+    <update id="ensureFindingLegalBasis">
+        CREATE TABLE IF NOT EXISTS finding_legal_basis (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  finding_id BIGINT NOT NULL COMMENT '发现ID',
+  legal_basis_snapshot_id BIGINT NOT NULL COMMENT '法条快照ID',
+  basis_type TINYINT NOT NULL COMMENT '依据类型',
+  applicability_explanation VARCHAR(2000) NOT NULL COMMENT '适用说明',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_finding_legal_basis (finding_id, legal_basis_snapshot_id, basis_type),
+  CONSTRAINT fk_finding_legal_basis_finding FOREIGN KEY (finding_id) REFERENCES finding (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_finding_legal_basis_snapshot FOREIGN KEY (legal_basis_snapshot_id) REFERENCES legal_basis_snapshot (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='发现与法条关联'
+    </update>
+
+    <update id="ensureRevision">
+        CREATE TABLE IF NOT EXISTS revision (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  review_id BIGINT NOT NULL COMMENT '审查ID',
+  finding_id BIGINT NOT NULL COMMENT '发现ID',
+  document_id BIGINT NOT NULL COMMENT '文档ID',
+  document_sha256 CHAR(64) NOT NULL COMMENT '文档内容哈希',
+  action TINYINT NOT NULL COMMENT '动作：1替换 2插入 3删除 4批注',
+  target_type TINYINT NOT NULL COMMENT '目标类型：1区间 2插入点 3整文档',
+  clause_id BIGINT NULL COMMENT '条款主键',
+  char_start INT NULL COMMENT 'RANGE起点',
+  char_end INT NULL COMMENT 'RANGE终点',
+  original_text TEXT NULL COMMENT 'RANGE原文；INSERT为空串',
+  anchor_type TINYINT NULL COMMENT '插入锚点：1条款后 2文档末',
+  char_offset INT NULL COMMENT '插入偏移',
+  new_text TEXT NOT NULL COMMENT '建议文本',
+  alternate_text TEXT NULL COMMENT '备选文本',
+  drafter TINYINT NOT NULL COMMENT '起草来源：1模板 2模型 3律师',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_revision_finding_action (review_id, finding_id, action),
+  KEY idx_revision_hash_order (review_id, target_type, id),
+  CONSTRAINT fk_revision_review FOREIGN KEY (review_id) REFERENCES review (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_revision_finding FOREIGN KEY (finding_id) REFERENCES finding (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_revision_document FOREIGN KEY (document_id) REFERENCES document (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT fk_revision_clause FOREIGN KEY (clause_id) REFERENCES clause (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='条款修订'
+    </update>
+
+    <update id="ensureRevisionFlag">
+        CREATE TABLE IF NOT EXISTS revision_flag (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  revision_id BIGINT NOT NULL COMMENT '修订ID',
+  flag TINYINT NOT NULL COMMENT '标志：1冲突 2槽位未填 3跌破门槛 4位置待确认',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_revision_flag (revision_id, flag),
+  CONSTRAINT fk_revision_flag_revision FOREIGN KEY (revision_id) REFERENCES revision (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='修订标志'
+    </update>
+
+    <update id="ensureSignoff">
+        CREATE TABLE IF NOT EXISTS signoff (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  review_id BIGINT NOT NULL COMMENT '审查ID',
+  reviewer_id VARCHAR(64) NOT NULL COMMENT '签核人',
+  decision TINYINT NOT NULL COMMENT '请求决定：1批准 2退回',
+  outcome TINYINT NOT NULL COMMENT '结果：1批准 2批准并确认红线 3退回',
+  comment VARCHAR(2000) NOT NULL COMMENT '意见',
+  review_package_sha256 CHAR(64) NOT NULL COMMENT '签核时审查包哈希',
+  acknowledge_red_lines TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否确认红线',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  KEY idx_signoff_review (review_id, created_at, id),
+  CONSTRAINT fk_signoff_review FOREIGN KEY (review_id) REFERENCES review (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='审查签核'
+    </update>
+
+    <update id="ensureReviewExport">
+        CREATE TABLE IF NOT EXISTS review_export (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  review_id BIGINT NOT NULL COMMENT '审查ID',
+  export_type TINYINT NOT NULL COMMENT '导出类型：1审查包 2意见书 3修订清单',
+  content_sha256 CHAR(64) NOT NULL COMMENT '导出内容哈希',
+  content_json JSON NULL COMMENT 'JSON类导出正文',
+  content_text MEDIUMTEXT NULL COMMENT 'Markdown类导出正文',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  KEY idx_export_review (review_id, export_type, id),
+  CONSTRAINT fk_export_review FOREIGN KEY (review_id) REFERENCES review (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='审查导出'
+    </update>
+
+    <update id="ensureReviewJob">
+        CREATE TABLE IF NOT EXISTS review_job (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  review_id BIGINT NOT NULL COMMENT '审查ID',
+  stage TINYINT NOT NULL COMMENT '目标阶段',
+  input_sha256 CHAR(64) NOT NULL COMMENT '输入哈希',
+  message_key VARCHAR(128) NOT NULL COMMENT '稳定消息键',
+  status TINYINT NOT NULL DEFAULT 1 COMMENT '状态：1待投递 2已投递 3失败',
+  attempt_count INT NOT NULL DEFAULT 0 COMMENT '尝试次数',
+  next_attempt_at DATETIME(3) NOT NULL COMMENT '下次尝试时间',
+  last_error VARCHAR(1000) NULL COMMENT '最后错误',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_review_job_message (message_key),
+  UNIQUE KEY uk_review_job_stage_input (review_id, stage, input_sha256),
+  KEY idx_review_job_pending (status, next_attempt_at, id),
+  CONSTRAINT fk_review_job_review FOREIGN KEY (review_id) REFERENCES review (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='审查Outbox任务'
+    </update>
+
+    <update id="ensureIdempotencyRecord">
+        CREATE TABLE IF NOT EXISTS idempotency_record (
+  scope_key VARCHAR(512) NOT NULL COMMENT '账号、路径和幂等键组成的作用域',
+  request_digest CHAR(64) NOT NULL COMMENT '请求摘要',
+  response_json MEDIUMTEXT NULL COMMENT '完成后的统一响应',
+  complete TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否完成',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+  PRIMARY KEY (scope_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='接口幂等记录'
+    </update>
+
+    <update id="ensureIdAlloc">
+        CREATE TABLE IF NOT EXISTS id_alloc (
+  name VARCHAR(64) NOT NULL COMMENT '分配器名称',
+  next_id BIGINT NOT NULL COMMENT '已分配到的主键',
+  PRIMARY KEY (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='显式主键分配'
+    </update>
+
+</mapper>

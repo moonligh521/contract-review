@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.DocumentMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.DocumentEntity">
+        <id property="id" column="id"/>
+        <result property="matterId" column="matter_id"/>
+        <result property="role" column="role"/>
+        <result property="fileName" column="file_name"/>
+        <result property="mediaType" column="media_type"/>
+        <result property="fileSha256" column="file_sha256"/>
+        <result property="contentSha256" column="content_sha256"/>
+        <result property="canonicalText" column="canonical_text"/>
+        <result property="originalBytes" column="original_bytes"/>
+        <result property="parseStatus" column="parse_status"/>
+        <result property="segmentMode" column="segment_mode"/>
+        <result property="failureCode" column="failure_code"/>
+        <result property="failureMessage" column="failure_message"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT id, matter_id, role, file_name, media_type, file_sha256, content_sha256, canonical_text, original_bytes, parse_status, segment_mode, failure_code, failure_message, created_at, updated_at
+        FROM document
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO document (id, matter_id, role, file_name, media_type, file_sha256, content_sha256, canonical_text, original_bytes, parse_status, segment_mode, failure_code, failure_message, created_at, updated_at)
+        VALUES (#{id}, #{matterId}, #{role}, #{fileName}, #{mediaType}, #{fileSha256}, #{contentSha256}, #{canonicalText}, #{originalBytes}, #{parseStatus}, #{segmentMode}, #{failureCode}, #{failureMessage}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <update id="update">
+        UPDATE document
+        SET role = #{role},
+            file_name = #{fileName},
+            media_type = #{mediaType},
+            file_sha256 = #{fileSha256},
+            content_sha256 = #{contentSha256},
+            canonical_text = #{canonicalText},
+            original_bytes = #{originalBytes},
+            parse_status = #{parseStatus},
+            segment_mode = #{segmentMode},
+            failure_code = #{failureCode},
+            failure_message = #{failureMessage},
+            updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
+
+</mapper>

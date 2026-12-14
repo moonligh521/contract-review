@@ -1,0 +1,4338 @@
+openapi: 3.1.0
+info:
+  title: 合同审查服务 API
+  version: 1.0.0
+  description: '合同审查第一期机器可读契约。所有业务响应均使用 Result 形状；
+
+    业务失败通常返回 HTTP 200 并通过 code 表达，网关或基础设施可返回实际 HTTP 状态码。
+
+    所有路径均为固定路径，资源标识通过 query、JSON 请求体或 multipart form field 传递。
+
+    业务枚举与资源主键与《合同审查数据字典与数据库设计》一致：枚举为整数 code，资源主键为 int64。
+
+    '
+servers:
+- url: /api/contract-review
+tags:
+- name: Matters
+  description: 审查事项
+- name: Documents
+  description: 合同文档
+- name: Reviews
+  description: 审查、覆盖、发现、修订与签核
+- name: Exports
+  description: 审查结果导出
+- name: PlaybookGovernance
+  description: 规则包治理；调用账号必须具有 contract-review-admin 权限。
+- name: LegalBasisGovernance
+  description: 法条快照治理；调用账号必须具有 contract-review-admin 权限。
+paths:
+  /matters:
+    post:
+      tags:
+      - Matters
+      operationId: createMatter
+      summary: 创建审查事项
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMatterRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/MatterCreated'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+    get:
+      tags:
+      - Matters
+      operationId: getMatter
+      summary: 查询事项
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/MatterIdQuery'
+      - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          $ref: '#/components/responses/MatterDetail'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /matters/documents:
+    post:
+      tags:
+      - Documents
+      operationId: uploadMatterDocument
+      summary: 上传合同并异步解析
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UploadDocumentRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/DocumentUploaded'
+        '413':
+          $ref: '#/components/responses/ErrorResult'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /documents:
+    get:
+      tags:
+      - Documents
+      operationId: getDocument
+      summary: 查询文档解析结果
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/DocumentIdQuery'
+      - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          $ref: '#/components/responses/DocumentDetail'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /reviews:
+    post:
+      tags:
+      - Reviews
+      operationId: createReview
+      summary: 创建异步审查
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReviewRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/ReviewAccepted'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+    get:
+      tags:
+      - Reviews
+      operationId: getReview
+      summary: 查询审查概要和阶段
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/ReviewIdQuery'
+      - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          $ref: '#/components/responses/ReviewDetail'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /reviews/checks:
+    get:
+      tags:
+      - Reviews
+      operationId: listReviewChecks
+      summary: 分页查询检查项汇总
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/ReviewIdQuery'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          $ref: '#/components/responses/CheckPage'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /reviews/coverage:
+    get:
+      tags:
+      - Reviews
+      operationId: listReviewCoverage
+      summary: 分页查询逐条款检查覆盖
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/ReviewIdQuery'
+      - name: checkExecutionId
+        in: query
+        required: false
+        description: 检查执行资源主键
+        schema:
+          $ref: '#/components/schemas/ResourceId'
+      - name: checkCode
+        in: query
+        required: false
+        description: 检查业务编码
+        schema:
+          $ref: '#/components/schemas/NonBlankId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          $ref: '#/components/responses/CoveragePage'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /reviews/findings:
+    get:
+      tags:
+      - Reviews
+      operationId: listReviewFindings
+      summary: 分页查询审查发现
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/ReviewIdQuery'
+      - name: status
+        in: query
+        required: false
+        description: 发现状态过滤
+        schema:
+          $ref: '#/components/schemas/CheckStatus'
+      - name: redLine
+        in: query
+        required: false
+        description: 是否仅查询红线发现
+        schema:
+          type: boolean
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          $ref: '#/components/responses/FindingPage'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /reviews/revisions:
+    post:
+      tags:
+      - Reviews
+      operationId: createReviewRevisions
+      summary: 触发异步修订
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRevisionsRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/RevisionsAccepted'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+    get:
+      tags:
+      - Reviews
+      operationId: listReviewRevisions
+      summary: 查询修订清单
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/ReviewIdQuery'
+      - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          $ref: '#/components/responses/RevisionList'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /reviews/sign-offs:
+    post:
+      tags:
+      - Reviews
+      operationId: createReviewSignOff
+      summary: 同步签核或退回
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSignOffRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/SignOffCreated'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /reviews/exports:
+    post:
+      tags:
+      - Exports
+      operationId: createReviewExport
+      summary: 创建签核后导出
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExportRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/ExportCreated'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /exports:
+    get:
+      tags:
+      - Exports
+      operationId: getExport
+      summary: 取得导出内容
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/ExportIdQuery'
+      - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          $ref: '#/components/responses/ExportDetail'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /admin/playbooks:
+    post:
+      tags:
+      - PlaybookGovernance
+      operationId: createPlaybookDraft
+      summary: 创建检查配置草稿
+      description: 需要 staff 角色和 contract-review-admin 权限。
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePlaybookRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/PlaybookDetail'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+    get:
+      tags:
+      - PlaybookGovernance
+      operationId: listPlaybooks
+      summary: 分页查询检查配置
+      description: 需要 staff 角色和 contract-review-admin 权限。
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: query
+        required: false
+        description: 规则包资源主键
+        schema:
+          $ref: '#/components/schemas/ResourceId'
+      - name: playbookCode
+        in: query
+        required: false
+        description: 规则包业务编码过滤
+        schema:
+          $ref: '#/components/schemas/NonBlankId'
+      - name: contractType
+        in: query
+        required: false
+        description: 合同类型过滤
+        schema:
+          $ref: '#/components/schemas/ContractType'
+      - name: stance
+        in: query
+        required: false
+        description: 立场过滤
+        schema:
+          $ref: '#/components/schemas/Stance'
+      - name: status
+        in: query
+        required: false
+        description: 规则包状态过滤
+        schema:
+          $ref: '#/components/schemas/PlaybookStatus'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          $ref: '#/components/responses/PlaybookPage'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /admin/playbooks/version:
+    get:
+      tags:
+      - PlaybookGovernance
+      operationId: getPlaybookVersion
+      summary: 查询指定规则包版本
+      description: 需要 staff 角色和 contract-review-admin 权限。
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/PlaybookCodeQuery'
+      - $ref: '#/components/parameters/VersionQuery'
+      - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          $ref: '#/components/responses/PlaybookDetail'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /admin/playbooks/validations:
+    post:
+      tags:
+      - PlaybookGovernance
+      operationId: validatePlaybookVersion
+      summary: 执行规则包发布前校验
+      description: 需要 staff 角色和 contract-review-admin 权限。
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaybookVersionRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/PlaybookValidation'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /admin/playbooks/publications:
+    post:
+      tags:
+      - PlaybookGovernance
+      operationId: publishPlaybookVersion
+      summary: 发布不可变规则包版本
+      description: 需要 staff 角色和 contract-review-admin 权限。
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishPlaybookRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/PlaybookDetail'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /admin/legal-basis-snapshots:
+    post:
+      tags:
+      - LegalBasisGovernance
+      operationId: createLegalBasisSnapshotDraft
+      summary: 创建法条快照草稿
+      description: 需要 staff 角色和 contract-review-admin 权限。
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLegalBasisSnapshotRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/LegalBasisSnapshotDetail'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+    get:
+      tags:
+      - LegalBasisGovernance
+      operationId: listLegalBasisSnapshots
+      summary: 分页查询法条快照
+      description: 需要 staff 角色和 contract-review-admin 权限。
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: documentName
+        in: query
+        required: false
+        description: 法规名称过滤
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+      - name: status
+        in: query
+        required: false
+        description: 治理状态过滤
+        schema:
+          $ref: '#/components/schemas/LegalBasisSnapshotStatus'
+      - name: temporalApplicability
+        in: query
+        required: false
+        description: 时间适用性过滤
+        schema:
+          $ref: '#/components/schemas/TemporalApplicability'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          $ref: '#/components/responses/LegalBasisSnapshotPage'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /admin/legal-basis-snapshots/detail:
+    get:
+      tags:
+      - LegalBasisGovernance
+      operationId: getLegalBasisSnapshot
+      summary: 查询法条快照详情
+      description: 需要 staff 角色和 contract-review-admin 权限。
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/SnapshotIdQuery'
+      - $ref: '#/components/parameters/TraceId'
+      responses:
+        '200':
+          $ref: '#/components/responses/LegalBasisSnapshotDetail'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /admin/legal-basis-snapshots/reviews:
+    post:
+      tags:
+      - LegalBasisGovernance
+      operationId: reviewLegalBasisSnapshot
+      summary: 律师复核法条快照
+      description: 需要 staff 角色和 contract-review-admin 权限；审核人取认证账号。
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewLegalBasisSnapshotRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/LegalBasisSnapshotDetail'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /admin/legal-basis-snapshots/publications:
+    post:
+      tags:
+      - LegalBasisGovernance
+      operationId: publishLegalBasisSnapshot
+      summary: 发布法条快照
+      description: 需要 staff 角色和 contract-review-admin 权限。
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegalBasisSnapshotHashRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/LegalBasisSnapshotDetail'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+  /admin/legal-basis-snapshots/retirements:
+    post:
+      tags:
+      - LegalBasisGovernance
+      operationId: retireLegalBasisSnapshot
+      summary: 退役法条快照
+      description: 需要 staff 角色和 contract-review-admin 权限；退役不删除历史引用。
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetireLegalBasisSnapshotRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/LegalBasisSnapshotDetail'
+        default:
+          $ref: '#/components/responses/ErrorResult'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 平台网关校验的 Bearer JWT。
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 8 至 128 个 ASCII 字符；作用域为租户、账号、方法和路径。
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: ^[\x20-\x7E]+$
+    TraceId:
+      name: X-Trace-Id
+      in: header
+      required: false
+      description: 可选链路追踪标识
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    Page:
+      name: page
+      in: query
+      required: false
+      description: 页码，从 1 开始
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Size:
+      name: size
+      in: query
+      required: false
+      description: 每页条数
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    MatterIdQuery:
+      name: matterId
+      in: query
+      required: true
+      description: 事项资源主键
+      schema:
+        $ref: '#/components/schemas/ResourceId'
+    DocumentIdQuery:
+      name: documentId
+      in: query
+      required: true
+      description: 文档资源主键
+      schema:
+        $ref: '#/components/schemas/ResourceId'
+    ReviewIdQuery:
+      name: reviewId
+      in: query
+      required: true
+      description: 审查资源主键
+      schema:
+        $ref: '#/components/schemas/ResourceId'
+    ExportIdQuery:
+      name: exportId
+      in: query
+      required: true
+      description: 导出资源主键
+      schema:
+        $ref: '#/components/schemas/ResourceId'
+    PlaybookCodeQuery:
+      name: playbookCode
+      in: query
+      required: true
+      description: 规则包业务编码
+      schema:
+        $ref: '#/components/schemas/NonBlankId'
+    VersionQuery:
+      name: version
+      in: query
+      required: true
+      description: 规则包版本号，从 1 递增
+      schema:
+        type: integer
+        minimum: 1
+    SnapshotIdQuery:
+      name: snapshotId
+      in: query
+      required: true
+      description: 法条快照资源主键
+      schema:
+        $ref: '#/components/schemas/ResourceId'
+  responses:
+    ErrorResult:
+      description: 网关、鉴权、限流、请求体大小或基础设施边界失败；业务服务内失败通过 HTTP 200 的 ErrorResult 表达。
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResult'
+    MatterCreated:
+      description: 事项已创建
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/MatterResult'
+    MatterDetail:
+      description: 事项详情
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/MatterDetailResult'
+    DocumentUploaded:
+      description: 文档已登记并等待解析
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DocumentUploadResult'
+    DocumentDetail:
+      description: 文档解析详情
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DocumentDetailResult'
+    ReviewAccepted:
+      description: 审查任务已持久化
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ReviewAcceptedResult'
+    ReviewDetail:
+      description: 审查概要
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ReviewDetailResult'
+    CheckPage:
+      description: 检查项分页结果
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CheckPageResult'
+    CoveragePage:
+      description: 覆盖明细分页结果
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CoveragePageResult'
+    FindingPage:
+      description: 发现分页结果
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FindingPageResult'
+    RevisionsAccepted:
+      description: 修订任务已接受
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RevisionsAcceptedResult'
+    RevisionList:
+      description: 修订清单
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RevisionListResult'
+    SignOffCreated:
+      description: 签核结果
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SignOffResult'
+    ExportCreated:
+      description: 导出已创建
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ExportCreatedResult'
+    ExportDetail:
+      description: 导出内容
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ExportDetailResult'
+    PlaybookDetail:
+      description: 规则包详情
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PlaybookResult'
+    PlaybookPage:
+      description: 规则包分页结果
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PlaybookPageResult'
+    PlaybookValidation:
+      description: 规则包校验结果
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PlaybookValidationResult'
+    LegalBasisSnapshotDetail:
+      description: 法条快照详情
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LegalBasisSnapshotResult'
+    LegalBasisSnapshotPage:
+      description: 法条快照分页结果
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LegalBasisSnapshotPageResult'
+  headers:
+    TraceId:
+      description: 与响应体 traceId 相同。
+      schema:
+        type: string
+  schemas:
+    ResourceId:
+      type: integer
+      format: int64
+      minimum: 1
+      description: 资源主键，对应数据库 BIGINT AUTO_INCREMENT。
+    NonBlankId:
+      type: string
+      minLength: 1
+      maxLength: 128
+      description: 跨环境稳定的业务编码，如 playbookCode、checkCode、clauseCode。
+    Sha256:
+      type: string
+      pattern: ^[0-9a-f]{64}$
+      description: 小写十六进制 SHA-256 内容哈希。
+    UtcDateTime:
+      type: string
+      format: date-time
+      description: UTC 时间，ISO-8601。
+    ContractType:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      description: 1=SALE_OF_GOODS 买卖合同；2=PURCHASE 采购合同；3=LABOR 劳动合同
+    Stance:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      description: 1=PARTY_A 代表甲方；2=PARTY_B 代表乙方；3=NEUTRAL 中立
+    Posture:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      description: 1=RESTRAINED 克制；2=STANDARD 常规；3=FIRM 强势
+    DocumentRole:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      description: 1=MAIN 主合同；2=ANNEX 附件；3=SUPPLEMENT 补充协议
+    ParseStatus:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      - 5
+      description: 1=PENDING 等待解析；2=PARSING 解析中；3=READY 可审查；4=FAILED 解析失败；5=UNSUPPORTED_STRUCTURE 结构不支持
+    DocumentPart:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      - 5
+      - 6
+      - 7
+      description: 1=BODY；2=HEADER；3=FOOTER；4=COMMENT；5=FOOTNOTE；6=ENDNOTE；7=TABLE
+    ExclusionReason:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      description: 1=FIRST_PHASE_EXCLUDED；2=EMPTY；3=UNSUPPORTED
+    SegmentMode:
+      type: integer
+      enum:
+      - 1
+      - 2
+      description: 1=HEADING；2=PARAGRAPH_FALLBACK
+    EntityType:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      - 5
+      - 6
+      - 7
+      - 8
+      description: 1=PARTY_NAME（主体名称）；2=AMOUNT（金额）；3=CURRENCY（币种）；4=DAYS（天数）；5=DATE（日期）；6=PERCENT（比例）；7=LIABILITY_CAP（责任上限）；8=DISPUTE_FORUM（争议解决机构）。
+    ReviewStage:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      - 5
+      - 6
+      - 7
+      description: 1=INGESTED 已入库；2=SEGMENTED 已切分；3=EXTRACTED 已抽取；4=JUDGED 已判定；5=REVISED 已修订；6=SIGNED 已签核；7=FAILED 失败
+    CheckStatus:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      description: 1=PASS 通过；2=RISK 有风险；3=NOT_FOUND 缺失；4=INSUFFICIENT_EVIDENCE 证据不足
+    ClauseExecutionStatus:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      description: 1=PENDING 待执行；2=CHECKED 已检查；3=FILTERED 已过滤；4=FAILED 执行失败
+    CoverageStatus:
+      type: integer
+      enum:
+      - 1
+      - 2
+      description: 1=COMPLETE 覆盖完整；2=INCOMPLETE 覆盖不完整
+    Severity:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      description: 1=LOW 低；2=MEDIUM 中；3=HIGH 高
+    RiskType:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      - 5
+      description: 1=LEGAL_COMPLIANCE 法律合规；2=INTERNAL_POLICY 内部政策；3=COMMERCIAL 商务；4=PERFORMANCE 履行；5=TEXTUAL 文本
+    FindingAction:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      - 5
+      description: 1=REPLACE 替换；2=INSERT 插入；3=DELETE 删除；4=COMMENT 批注；5=REPORT_ONLY 仅报告
+    RevisionAction:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      description: 1=REPLACE 替换；2=INSERT 插入；3=DELETE 删除；4=COMMENT 批注
+    RevisionTargetType:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      description: 1=RANGE；2=INSERTION_POINT；3=DOCUMENT
+    InsertionAnchorType:
+      type: integer
+      enum:
+      - 1
+      - 2
+      description: 1=CLAUSE_AFTER；2=DOCUMENT_END
+    ModelRelation:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      description: 1=MEETS 符合；2=VIOLATES 违反；3=NOT_THIS_CLAUSE 非本检查条款
+    Gate:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      - 5
+      - 6
+      - 7
+      description: 1=VALIDITY；2=SUBJECT；3=PERFORMANCE；4=LIABILITY；5=EXIT；6=DISPUTE；7=TEXT
+    Matcher:
+      type: integer
+      enum:
+      - 1
+      - 2
+      description: 1=DETERMINISTIC；2=RETRIEVE_THEN_VERIFY
+    CoverageMode:
+      type: integer
+      enum:
+      - 1
+      - 2
+      description: 1=FULL_SCAN；2=RETRIEVAL
+    ParamType:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      - 5
+      description: 1=STRING；2=INTEGER；3=DECIMAL；4=BOOLEAN；5=STRING_LIST
+    PredicateOp:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      - 5
+      - 6
+      - 7
+      - 8
+      description: 1=EQ（等于）；2=NE（不等于）；3=LT（小于）；4=LE（小于等于）；5=GT（大于）；6=GE（大于等于）；7=PRESENT（存在）；8=ABSENT（不存在）。
+    FindingKind:
+      type: integer
+      enum:
+      - 1
+      - 2
+      description: 1=CLAUSE；2=ABSENCE
+    Drafter:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      description: 1=TEMPLATE；2=MODEL；3=LAWYER
+    RevisionFlag:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      description: 1=OVERLAP_CONFLICT 区间冲突；2=SLOT_UNFILLED 槽位未填；3=FLOOR_DROPPED 跌破必守门槛；4=PLACEMENT_REVIEW_REQUIRED 插入位置待确认
+    SignOffDecision:
+      type: integer
+      enum:
+      - 1
+      - 2
+      description: 1=APPROVE；2=RETURN
+    SignOffOutcome:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      description: 1=APPROVED；2=APPROVED_WITH_ACKNOWLEDGED_RED_LINES；3=RETURNED
+    ExportType:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      description: 1=REVIEW_PACKAGE_JSON 审查包JSON；2=OPINION_MARKDOWN 意见书Markdown；3=REVISION_LIST_JSON 修订清单JSON
+    PlaybookStatus:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      description: 1=DRAFT 草稿；2=VALIDATED 已校验；3=PUBLISHED 已发布
+    LegalBasisSnapshotStatus:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      description: 1=DRAFT 草稿；2=REVIEWED 已复核；3=PUBLISHED 已发布；4=RETIRED 已退役
+    SourceVerification:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      description: 1=VERIFIED 来源已核验；2=UNVERIFIED 未核验；3=CONFLICT 来源冲突；4=NOT_FOUND 未找到
+    ValidityStatus:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      description: 1=CURRENT 现行有效；2=HISTORICAL 历史版本；3=REPEALED 已废止
+    TemporalApplicability:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      description: 1=APPLICABLE 时间适用；2=NOT_APPLICABLE 时间不适用；3=NEEDS_FACT 需补充事实日期
+    BasisType:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      description: 1=DIRECT 直接依据；2=LIABILITY 责任依据；3=PROCEDURE 程序依据；4=SUPPORTING 辅助依据
+    LegalBasisReviewDecision:
+      type: integer
+      enum:
+      - 1
+      - 2
+      description: 1=APPROVE；2=REJECT
+    RevisionAsyncStatus:
+      type: integer
+      enum:
+      - 1
+      description: 1=PENDING（修订任务待执行）。
+    ResultMetadata:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - traceId
+      properties:
+        code:
+          type: integer
+          description: 200 表示成功；业务错误使用平台或 51xx 错误码。
+        message:
+          type: string
+          description: 人类可读说明。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ErrorResult:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          allOf:
+          - $ref: '#/components/schemas/ErrorCode'
+          description: 错误码。
+        message:
+          type: string
+          description: 错误说明。
+        data:
+          type: 'null'
+          description: 失败时数据固定为 null。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ErrorCode:
+      type: integer
+      description: '开放的平台整数错误码，包括 HTTP 边界码、平台通用码和合同审查 51xx 业务码。
+
+        例如 HTTP 413 边界拒绝可返回 413，进入业务服务后识别超限可返回 5121。
+
+        '
+      examples:
+      - 413
+      - 5121
+      - 5134
+    ContractReviewErrorCode:
+      type: integer
+      description: 合同审查服务已登记的 51xx 业务错误码。
+      enum:
+      - 5101
+      - 5102
+      - 5103
+      - 5104
+      - 5105
+      - 5106
+      - 5110
+      - 5111
+      - 5112
+      - 5113
+      - 5120
+      - 5121
+      - 5122
+      - 5123
+      - 5130
+      - 5131
+      - 5132
+      - 5133
+      - 5134
+      - 5135
+      - 5140
+      - 5141
+      - 5150
+      - 5151
+      - 5152
+      examples:
+      - 5134
+      - 5135
+    CreateMatterRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - title
+      - contractType
+      - stance
+      - posture
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: 事项标题。
+        contractType:
+          allOf:
+          - $ref: '#/components/schemas/ContractType'
+          description: 合同类型；见 ContractType。
+        stance:
+          allOf:
+          - $ref: '#/components/schemas/Stance'
+          description: 审查立场；见 Stance。
+        posture:
+          allOf:
+          - $ref: '#/components/schemas/Posture'
+          description: 审查口径；见 Posture。
+        legalAsOfDate:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: 法律适用基准日；为空时由服务按创建日填充。
+    Matter:
+      type: object
+      additionalProperties: false
+      required:
+      - matterId
+      - title
+      - contractType
+      - stance
+      - posture
+      - legalAsOfDate
+      - createdAt
+      properties:
+        matterId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 事项主键。
+          example: 1001
+        title:
+          type: string
+          description: 事项标题。
+        contractType:
+          allOf:
+          - $ref: '#/components/schemas/ContractType'
+          description: 合同类型；见 ContractType。
+        stance:
+          allOf:
+          - $ref: '#/components/schemas/Stance'
+          description: 审查立场；见 Stance。
+        posture:
+          allOf:
+          - $ref: '#/components/schemas/Posture'
+          description: 审查口径；见 Posture。
+        legalAsOfDate:
+          type: string
+          format: date
+          description: 法律适用基准日。
+        createdAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 创建时间。
+    MatterDetail:
+      unevaluatedProperties: false
+      allOf:
+      - $ref: '#/components/schemas/Matter'
+      - type: object
+        required:
+        - documentCount
+        - reviewCount
+        properties:
+          documentCount:
+            type: integer
+            minimum: 0
+            description: 关联文档数量。
+          reviewCount:
+            type: integer
+            minimum: 0
+            description: 关联审查数量。
+        additionalProperties: false
+    UploadDocumentRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - matterId
+      - file
+      properties:
+        matterId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 所属事项主键。
+          example: 1001
+        file:
+          type: string
+          format: binary
+          description: DOCX 或 UTF-8 TXT，最大 20 MiB。
+        role:
+          allOf:
+          - $ref: '#/components/schemas/DocumentRole'
+          default: 1
+          description: 文档角色；默认 1=MAIN；见 DocumentRole。
+    DocumentUpload:
+      type: object
+      additionalProperties: false
+      required:
+      - documentId
+      - matterId
+      - role
+      - fileName
+      - mediaType
+      - size
+      - contentSha256
+      - parseStatus
+      - createdAt
+      properties:
+        documentId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 文档主键。
+          example: 2001
+        matterId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 所属事项主键。
+          example: 1001
+        role:
+          allOf:
+          - $ref: '#/components/schemas/DocumentRole'
+          description: 文档角色；见 DocumentRole。
+        fileName:
+          type: string
+          description: 原始文件名。
+        mediaType:
+          type: string
+          enum:
+          - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+          - text/plain
+          description: MIME 类型。
+        size:
+          type: integer
+          minimum: 1
+          maximum: 20971520
+          description: 文件字节数。
+        contentSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 内容哈希；上传登记时可为文件哈希，解析后更新为规范文本哈希。
+        parseStatus:
+          allOf:
+          - $ref: '#/components/schemas/ParseStatus'
+          description: 解析状态；见 ParseStatus。
+        createdAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 创建时间。
+    ExcludedPart:
+      type: object
+      additionalProperties: false
+      required:
+      - documentPart
+      - sourceUnitCode
+      - reason
+      properties:
+        documentPart:
+          allOf:
+          - $ref: '#/components/schemas/DocumentPart'
+          description: 文档部件；见 DocumentPart。
+        sourceUnitCode:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 来源单元业务码。
+        reason:
+          allOf:
+          - $ref: '#/components/schemas/ExclusionReason'
+          description: 排除原因；见 ExclusionReason。
+    SafeError:
+      type: object
+      additionalProperties: false
+      required:
+      - internalReasonCode
+      - message
+      properties:
+        internalReasonCode:
+          type: string
+          description: 文档解析内部稳定原因标识，不是平台业务错误码。
+        message:
+          type: string
+          description: 可展示失败说明。
+    DocumentDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - documentId
+      - matterId
+      - role
+      - fileName
+      - contentSha256
+      - parseStatus
+      - excludedParts
+      - warnings
+      - updatedAt
+      properties:
+        documentId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 文档主键。
+          example: 2001
+        matterId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 所属事项主键。
+          example: 1001
+        role:
+          allOf:
+          - $ref: '#/components/schemas/DocumentRole'
+          description: 文档角色；见 DocumentRole。
+        fileName:
+          type: string
+          description: 原始文件名。
+        contentSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 规范文本哈希。
+        parseStatus:
+          allOf:
+          - $ref: '#/components/schemas/ParseStatus'
+          description: 解析状态；见 ParseStatus。
+        segmentMode:
+          oneOf:
+          - $ref: '#/components/schemas/SegmentMode'
+          - type: 'null'
+          description: 切分模式；未切分时为 null；见 SegmentMode。
+        clauseCount:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          description: 条款数量；未就绪时为 null。
+        sourceUnitCount:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          description: 来源单元总数；未就绪时为 null。
+        includedSourceUnitCount:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          description: 纳入审查的来源单元数；未就绪时为 null。
+        sourceAnchors:
+          type: array
+          description: 来源锚点列表。
+          items:
+            $ref: '#/components/schemas/SourceAnchor'
+        excludedParts:
+          type: array
+          description: 排除部件列表。
+          items:
+            $ref: '#/components/schemas/ExcludedPart'
+        warnings:
+          type: array
+          description: 解析警告。
+          items:
+            type: string
+        error:
+          oneOf:
+          - $ref: '#/components/schemas/SafeError'
+          - type: 'null'
+          description: 解析失败详情；成功时为 null。
+        updatedAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 更新时间。
+    SourceAnchor:
+      type: object
+      additionalProperties: false
+      required:
+      - anchorId
+      - documentPart
+      - sourceUnitCode
+      - runStart
+      - runEnd
+      - sourceText
+      - canonicalStart
+      - canonicalEnd
+      - includedInReview
+      properties:
+        anchorId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 来源锚点主键。
+          example: 3001
+        documentPart:
+          allOf:
+          - $ref: '#/components/schemas/DocumentPart'
+          description: 文档部件；见 DocumentPart。
+        sourceUnitCode:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 来源单元业务码。
+        runStart:
+          type: integer
+          minimum: 0
+          description: 来源 run 起点。
+        runEnd:
+          type: integer
+          minimum: 0
+          description: 来源 run 终点。
+        sourceText:
+          type: string
+          description: 来源文本。
+        canonicalStart:
+          type: integer
+          minimum: 0
+          description: 规范文本起点（左闭）。
+        canonicalEnd:
+          type: integer
+          minimum: 0
+          description: 规范文本终点（右开）。
+        includedInReview:
+          type: boolean
+          description: 是否纳入审查。
+        exclusionReason:
+          oneOf:
+          - $ref: '#/components/schemas/ExclusionReason'
+          - type: 'null'
+          description: 排除原因；纳入审查时为 null；见 ExclusionReason。
+    CreateReviewRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - matterId
+      - documentId
+      - playbookCode
+      - playbookVersion
+      properties:
+        matterId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 事项主键。
+          example: 1001
+        documentId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 文档主键。
+          example: 2001
+        playbookCode:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 规则包业务编码。
+          example: sale-goods-party-a-standard
+        playbookVersion:
+          type: integer
+          minimum: 1
+          description: 规则包版本号。
+    ReviewAccepted:
+      type: object
+      additionalProperties: false
+      required:
+      - reviewId
+      - stage
+      - complete
+      - retryAfterMs
+      - createdAt
+      properties:
+        reviewId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 审查主键。
+          example: 4001
+        stage:
+          allOf:
+          - $ref: '#/components/schemas/ReviewStage'
+          description: 当前阶段；见 ReviewStage。
+        complete:
+          type: boolean
+          description: 审查是否已完成。
+        retryAfterMs:
+          type: integer
+          minimum: 0
+          description: 建议轮询间隔毫秒。
+        createdAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 创建时间。
+    PlaybookReference:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - playbookCode
+      - version
+      - contentSha256
+      properties:
+        id:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 规则包资源主键。
+          example: 5001
+        playbookCode:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 规则包业务编码快照。
+        version:
+          type: integer
+          minimum: 1
+          description: 规则包版本快照。
+        contentSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 规则包内容哈希。
+    ExecutionSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+      - applicationBuild
+      - ruleExecutorVersion
+      - docxParserVersion
+      - segmenterVersion
+      - outputSchemaVersion
+      - modelId
+      properties:
+        applicationBuild:
+          type: string
+          description: 应用构建版本。
+        ruleExecutorVersion:
+          type: string
+          description: 规则执行器版本。
+        docxParserVersion:
+          type: string
+          description: 解析器版本。
+        segmenterVersion:
+          type: string
+          description: 切分器版本。
+        outputSchemaVersion:
+          type: string
+          description: 输出 Schema 版本。
+        modelId:
+          type: string
+          description: 模型标识。
+    ReviewCounts:
+      type: object
+      additionalProperties: false
+      required:
+      - checks
+      - risks
+      - redLines
+      - insufficientEvidence
+      properties:
+        checks:
+          type: integer
+          minimum: 0
+          description: 检查项数量。
+        risks:
+          type: integer
+          minimum: 0
+          description: 风险发现数量。
+        redLines:
+          type: integer
+          minimum: 0
+          description: 红线数量。
+        insufficientEvidence:
+          type: integer
+          minimum: 0
+          description: 证据不足数量。
+    ReviewFailure:
+      type:
+      - object
+      - 'null'
+      additionalProperties: false
+      required:
+      - internalReasonCode
+      - message
+      - failedStage
+      properties:
+        internalReasonCode:
+          type: string
+          description: 异步执行内部稳定原因标识，不是平台业务错误码。
+        message:
+          type: string
+          description: 失败说明。
+        failedStage:
+          allOf:
+          - $ref: '#/components/schemas/ReviewStage'
+          description: 失败阶段；见 ReviewStage。
+    ReviewDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - reviewId
+      - matterId
+      - documentId
+      - stage
+      - complete
+      - redLineOpen
+      - playbook
+      - executionSnapshot
+      - counts
+      - reviewPackageSha256
+      - retryAfterMs
+      - failure
+      - createdAt
+      - updatedAt
+      properties:
+        reviewId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 审查主键。
+          example: 4001
+        matterId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 事项主键。
+          example: 1001
+        documentId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 文档主键。
+          example: 2001
+        stage:
+          allOf:
+          - $ref: '#/components/schemas/ReviewStage'
+          description: 当前阶段；见 ReviewStage。
+        complete:
+          type: boolean
+          description: 审查是否已完成。
+        redLineOpen:
+          type: boolean
+          description: 是否仍有未确认红线。
+        playbook:
+          allOf:
+          - $ref: '#/components/schemas/PlaybookReference'
+          description: 规则包引用快照。
+        executionSnapshot:
+          allOf:
+          - $ref: '#/components/schemas/ExecutionSnapshot'
+          description: 执行依赖快照。
+        counts:
+          allOf:
+          - $ref: '#/components/schemas/ReviewCounts'
+          description: 汇总计数。
+        reviewPackageSha256:
+          type:
+          - string
+          - 'null'
+          pattern: ^[0-9a-f]{64}$
+          description: 审查包哈希；REVISED/SIGNED 后有值。
+        retryAfterMs:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          description: 建议轮询间隔；完成后为 null。
+        failure:
+          allOf:
+          - $ref: '#/components/schemas/ReviewFailure'
+          description: 失败详情；成功时为 null。
+        createdAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 创建时间。
+        updatedAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 更新时间。
+    CheckSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - checkExecutionId
+      - checkCode
+      - status
+      - coverageStatus
+      - required
+      - redLine
+      - severity
+      - expectedClauseCount
+      - completedClauseCount
+      - failedClauseCount
+      - findingCount
+      - checkDefinitionSha256
+      properties:
+        checkExecutionId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 检查执行主键。
+          example: 6001
+        checkCode:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 检查业务编码。
+        status:
+          allOf:
+          - $ref: '#/components/schemas/CheckStatus'
+          description: 检查状态；见 CheckStatus。
+        coverageStatus:
+          allOf:
+          - $ref: '#/components/schemas/CoverageStatus'
+          description: 覆盖状态；见 CoverageStatus。
+        required:
+          type: boolean
+          description: 是否必检。
+        redLine:
+          type: boolean
+          description: 是否红线。
+        severity:
+          allOf:
+          - $ref: '#/components/schemas/Severity'
+          description: 严重等级；见 Severity。
+        expectedClauseCount:
+          type: integer
+          minimum: 0
+          description: 期望覆盖条款数。
+        completedClauseCount:
+          type: integer
+          minimum: 0
+          description: 已完成条款数。
+        failedClauseCount:
+          type: integer
+          minimum: 0
+          description: 失败条款数。
+        findingCount:
+          type: integer
+          minimum: 0
+          description: 发现数量。
+        checkDefinitionSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 本检查定义哈希。
+    Evidence:
+      type: object
+      additionalProperties: false
+      required:
+      - charStart
+      - charEnd
+      - quote
+      - sourceAnchorIds
+      properties:
+        charStart:
+          type: integer
+          minimum: 0
+          description: 证据起点（左闭）。
+        charEnd:
+          type: integer
+          minimum: 0
+          description: 证据终点（右开）。
+        quote:
+          type: string
+          description: 证据原文。
+        sourceAnchorIds:
+          type: array
+          minItems: 1
+          description: 关联来源锚点主键列表。
+          items:
+            $ref: '#/components/schemas/ResourceId'
+    FilterEvidence:
+      type: object
+      additionalProperties: false
+      properties:
+        heading:
+          type: string
+          description: 命中标题。
+        clauseType:
+          type: string
+          description: 条款类型。
+        matchedPredicate:
+          type: string
+          description: 匹配谓词说明。
+    CoverageFilter:
+      type: object
+      additionalProperties: false
+      required:
+      - filterCode
+      - filterVersion
+      - reason
+      - evidence
+      properties:
+        filterCode:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 过滤器业务编码。
+        filterVersion:
+          type: integer
+          minimum: 1
+          description: 过滤器版本。
+        reason:
+          type: string
+          description: 过滤原因。
+        evidence:
+          allOf:
+          - $ref: '#/components/schemas/FilterEvidence'
+          description: 过滤证据。
+    CoverageItem:
+      type: object
+      additionalProperties: false
+      required:
+      - checkExecutionId
+      - checkCode
+      - clauseId
+      - executionStatus
+      properties:
+        checkExecutionId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 检查执行主键。
+          example: 6001
+        checkCode:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 检查业务编码。
+        clauseId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 条款主键。
+          example: 7001
+        executionStatus:
+          allOf:
+          - $ref: '#/components/schemas/ClauseExecutionStatus'
+          description: 条款执行状态；见 ClauseExecutionStatus。
+        modelRelation:
+          oneOf:
+          - $ref: '#/components/schemas/ModelRelation'
+          - type: 'null'
+          description: 模型关系；过滤或未判定时为 null；见 ModelRelation。
+        evidence:
+          oneOf:
+          - $ref: '#/components/schemas/Evidence'
+          - type: 'null'
+          description: 覆盖证据；无证据时为 null。
+        filter:
+          oneOf:
+          - $ref: '#/components/schemas/CoverageFilter'
+          - type: 'null'
+          description: 过滤信息；未过滤时为 null。
+        errorCode:
+          type:
+          - integer
+          - 'null'
+          description: 平台业务错误码；无错误时为 null。
+    LegalBasisReference:
+      type: object
+      additionalProperties: false
+      required:
+      - snapshotId
+      - basisType
+      - documentName
+      - articleNumber
+      - versionNo
+      - sourceVerification
+      - validityStatus
+      - temporalApplicability
+      - originalText
+      - contentSha256
+      - applicabilityExplanation
+      properties:
+        snapshotId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 法条快照主键。
+          example: 8001
+        basisType:
+          allOf:
+          - $ref: '#/components/schemas/BasisType'
+          description: 依据类型；见 BasisType。
+        documentName:
+          type: string
+          description: 法规名称。
+        articleNumber:
+          type: string
+          description: 条款项编号。
+        versionNo:
+          type: string
+          description: 版本号标签。
+        sourceVerification:
+          allOf:
+          - $ref: '#/components/schemas/SourceVerification'
+          description: 来源核验；见 SourceVerification。
+        validityStatus:
+          allOf:
+          - $ref: '#/components/schemas/ValidityStatus'
+          description: 效力状态；见 ValidityStatus。
+        temporalApplicability:
+          allOf:
+          - $ref: '#/components/schemas/TemporalApplicability'
+          description: 时间适用；见 TemporalApplicability。
+        originalText:
+          type: string
+          description: 法条原文。
+        contentSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 快照内容哈希。
+        applicabilityExplanation:
+          type: string
+          description: 适用说明。
+    FindingCommon:
+      type: object
+      additionalProperties: false
+      required:
+      - findingId
+      - findingKind
+      - checkCode
+      - riskType
+      - status
+      - severity
+      - redLine
+      - action
+      - legalBases
+      properties:
+        findingId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 发现主键。
+          example: 9001
+        findingKind:
+          allOf:
+          - $ref: '#/components/schemas/FindingKind'
+          description: 发现类型；见 FindingKind。
+        checkCode:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 检查业务编码。
+        riskType:
+          allOf:
+          - $ref: '#/components/schemas/RiskType'
+          description: 风险性质；见 RiskType。
+        status:
+          allOf:
+          - $ref: '#/components/schemas/CheckStatus'
+          description: 发现状态；见 CheckStatus。
+        severity:
+          allOf:
+          - $ref: '#/components/schemas/Severity'
+          description: 严重等级；见 Severity。
+        redLine:
+          type: boolean
+          description: 是否红线。
+        action:
+          allOf:
+          - $ref: '#/components/schemas/FindingAction'
+          description: 建议动作；见 FindingAction。
+        factDate:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: 事实日期；无则 null。
+        legalBases:
+          type: array
+          description: 关联法条依据。
+          items:
+            $ref: '#/components/schemas/LegalBasisReference'
+    ClauseFinding:
+      unevaluatedProperties: false
+      allOf:
+      - $ref: '#/components/schemas/FindingCommon'
+      - type: object
+        required:
+        - findingKind
+        - clauseId
+        - evidence
+        - absenceCoverageCheckExecutionId
+        properties:
+          findingKind:
+            type: integer
+            const: 1
+            description: 1=CLAUSE（有条款发现）。
+          clauseId:
+            allOf:
+            - $ref: '#/components/schemas/ResourceId'
+            description: 条款主键。
+            example: 7001
+          evidence:
+            allOf:
+            - $ref: '#/components/schemas/Evidence'
+            description: 发现证据。
+          absenceCoverageCheckExecutionId:
+            type: 'null'
+            description: 有条款发现时固定为 null。
+        additionalProperties: false
+    AbsenceFinding:
+      unevaluatedProperties: false
+      allOf:
+      - $ref: '#/components/schemas/FindingCommon'
+      - type: object
+        required:
+        - findingKind
+        - status
+        - clauseId
+        - evidence
+        - absenceCoverageCheckExecutionId
+        properties:
+          findingKind:
+            type: integer
+            const: 2
+            description: 2=ABSENCE（缺失类发现）。
+          status:
+            type: integer
+            enum:
+            - 3
+            - 4
+            description: 3=NOT_FOUND（缺失）；4=INSUFFICIENT_EVIDENCE（证据不足）。
+          clauseId:
+            type: 'null'
+            description: 缺失类发现无条款，固定为 null。
+          evidence:
+            type: 'null'
+            description: 缺失类发现无区间证据，固定为 null。
+          absenceCoverageCheckExecutionId:
+            allOf:
+            - $ref: '#/components/schemas/ResourceId'
+            description: 缺失覆盖关联的检查执行主键。
+            example: 6001
+        additionalProperties: false
+    Finding:
+      oneOf:
+      - $ref: '#/components/schemas/ClauseFinding'
+      - $ref: '#/components/schemas/AbsenceFinding'
+      discriminator:
+        propertyName: findingKind
+        mapping:
+          '1': '#/components/schemas/ClauseFinding'
+          '2': '#/components/schemas/AbsenceFinding'
+    CreateRevisionsRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - reviewId
+      properties:
+        reviewId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 审查主键。
+          example: 4001
+        findingIds:
+          type: array
+          uniqueItems: true
+          description: 可选；限定生成修订的发现主键列表。
+          items:
+            $ref: '#/components/schemas/ResourceId'
+    RevisionsAccepted:
+      type: object
+      additionalProperties: false
+      required:
+      - reviewId
+      - stage
+      - revisionStatus
+      - retryAfterMs
+      properties:
+        reviewId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 审查主键。
+          example: 4001
+        stage:
+          allOf:
+          - $ref: '#/components/schemas/ReviewStage'
+          description: 当前阶段；见 ReviewStage。
+        revisionStatus:
+          allOf:
+          - $ref: '#/components/schemas/RevisionAsyncStatus'
+          description: 修订异步状态；见 RevisionAsyncStatus。
+        retryAfterMs:
+          type: integer
+          minimum: 0
+          description: 建议轮询间隔毫秒。
+    RangeRevisionTarget:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - clauseId
+      - charStart
+      - charEnd
+      - originalText
+      properties:
+        type:
+          type: integer
+          const: 1
+          description: 1=RANGE（原文区间）。
+        clauseId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 条款主键。
+          example: 7001
+        charStart:
+          type: integer
+          minimum: 0
+          description: 原文起点（左闭）。
+        charEnd:
+          type: integer
+          minimum: 0
+          description: 原文终点（右开）。
+        originalText:
+          type: string
+          description: 区间原文。
+    ClauseAfterInsertRevisionTarget:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - anchorType
+      - clauseId
+      - charOffset
+      - originalText
+      properties:
+        type:
+          type: integer
+          const: 2
+          description: 2=INSERTION_POINT（插入点）。
+        anchorType:
+          type: integer
+          const: 1
+          description: 1=CLAUSE_AFTER（某条款之后）。
+        clauseId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 锚点条款主键；CLAUSE_AFTER 时必填。
+          example: 7001
+        charOffset:
+          type: integer
+          minimum: 0
+          description: 插入偏移。
+        originalText:
+          type: string
+          const: ''
+          description: INSERT 固定空串。
+    DocumentEndInsertRevisionTarget:
+      type: object
+      additionalProperties: false
+      description: NOT_FOUND 生成的插入修订默认使用该目标，并标记 PLACEMENT_REVIEW_REQUIRED（flag=4）。
+      required:
+      - type
+      - anchorType
+      - clauseId
+      - charOffset
+      - originalText
+      properties:
+        type:
+          type: integer
+          const: 2
+          description: 2=INSERTION_POINT（插入点）。
+        anchorType:
+          type: integer
+          const: 2
+          description: 2=DOCUMENT_END（文档末尾）。
+        clauseId:
+          type: 'null'
+          description: DOCUMENT_END 时条款主键必须为空。
+        charOffset:
+          type: integer
+          minimum: 0
+          description: 插入偏移。
+        originalText:
+          type: string
+          const: ''
+          description: INSERT 固定空串。
+    InsertRevisionTarget:
+      oneOf:
+      - $ref: '#/components/schemas/ClauseAfterInsertRevisionTarget'
+      - $ref: '#/components/schemas/DocumentEndInsertRevisionTarget'
+      discriminator:
+        propertyName: anchorType
+        mapping:
+          '1': '#/components/schemas/ClauseAfterInsertRevisionTarget'
+          '2': '#/components/schemas/DocumentEndInsertRevisionTarget'
+    DocumentRevisionTarget:
+      type: object
+      additionalProperties: false
+      description: 用于没有可定位条款的文档级证据不足评论。
+      required:
+      - type
+      properties:
+        type:
+          type: integer
+          const: 3
+          description: 3=DOCUMENT（整文档）。
+    RevisionTarget:
+      oneOf:
+      - $ref: '#/components/schemas/RangeRevisionTarget'
+      - $ref: '#/components/schemas/InsertRevisionTarget'
+      - $ref: '#/components/schemas/DocumentRevisionTarget'
+      discriminator:
+        propertyName: type
+        mapping:
+          '1': '#/components/schemas/RangeRevisionTarget'
+          '2': '#/components/schemas/InsertRevisionTarget'
+          '3': '#/components/schemas/DocumentRevisionTarget'
+    RevisionCommon:
+      type: object
+      additionalProperties: false
+      required:
+      - revisionId
+      - findingId
+      - newText
+      - drafter
+      - flags
+      properties:
+        revisionId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 修订主键。
+          example: 11001
+        findingId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 关联发现主键。
+          example: 9001
+        newText:
+          type: string
+          description: 建议文本。
+        alternateText:
+          type:
+          - string
+          - 'null'
+          description: 备选文本；无则 null。
+        drafter:
+          allOf:
+          - $ref: '#/components/schemas/Drafter'
+          description: 起草来源；见 Drafter。
+        flags:
+          type: array
+          description: 修订标志列表；按 flag 数字 code 升序参与哈希排序；见 RevisionFlag。
+          items:
+            $ref: '#/components/schemas/RevisionFlag'
+    InsertRevision:
+      unevaluatedProperties: false
+      allOf:
+      - $ref: '#/components/schemas/RevisionCommon'
+      - type: object
+        required:
+        - action
+        - target
+        properties:
+          action:
+            type: integer
+            const: 2
+            description: 2=INSERT（插入）；只能配合 INSERTION_POINT。
+          target:
+            allOf:
+            - $ref: '#/components/schemas/InsertRevisionTarget'
+            description: 插入目标。
+        additionalProperties: false
+    RangeRevision:
+      unevaluatedProperties: false
+      allOf:
+      - $ref: '#/components/schemas/RevisionCommon'
+      - type: object
+        required:
+        - action
+        - target
+        properties:
+          action:
+            type: integer
+            enum:
+            - 1
+            - 3
+            description: 1=REPLACE（替换）；3=DELETE（删除）；只能配合 RANGE。
+          target:
+            allOf:
+            - $ref: '#/components/schemas/RangeRevisionTarget'
+            description: 区间目标。
+        additionalProperties: false
+    CommentRevision:
+      unevaluatedProperties: false
+      allOf:
+      - $ref: '#/components/schemas/RevisionCommon'
+      - type: object
+        required:
+        - action
+        - target
+        properties:
+          action:
+            type: integer
+            const: 4
+            description: 4=COMMENT（批注）；只能配合 RANGE 或 DOCUMENT。
+          target:
+            oneOf:
+            - $ref: '#/components/schemas/RangeRevisionTarget'
+            - $ref: '#/components/schemas/DocumentRevisionTarget'
+            description: 批注目标。
+        additionalProperties: false
+    Revision:
+      oneOf:
+      - $ref: '#/components/schemas/InsertRevision'
+      - $ref: '#/components/schemas/RangeRevision'
+      - $ref: '#/components/schemas/CommentRevision'
+      discriminator:
+        propertyName: action
+        mapping:
+          '2': '#/components/schemas/InsertRevision'
+          '1': '#/components/schemas/RangeRevision'
+          '3': '#/components/schemas/RangeRevision'
+          '4': '#/components/schemas/CommentRevision'
+    RevisionList:
+      type: object
+      additionalProperties: false
+      required:
+      - reviewId
+      - stage
+      - reviewPackageSha256
+      - items
+      properties:
+        reviewId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 审查主键。
+          example: 4001
+        stage:
+          allOf:
+          - $ref: '#/components/schemas/ReviewStage'
+          description: 当前阶段；见 ReviewStage。
+        reviewPackageSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 审查包哈希。
+        items:
+          type: array
+          description: 修订列表；哈希排序先按 target_type（1 RANGE，2 INSERTION_POINT，3 DOCUMENT）。
+          items:
+            $ref: '#/components/schemas/Revision'
+    CreateSignOffRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - reviewId
+      - decision
+      - comment
+      - reviewPackageSha256
+      - acknowledgeRedLines
+      properties:
+        reviewId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 审查主键。
+          example: 4001
+        decision:
+          allOf:
+          - $ref: '#/components/schemas/SignOffDecision'
+          description: 签核决定；见 SignOffDecision。
+        comment:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: 签核意见。
+        reviewPackageSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 签核时审查包哈希。
+        acknowledgeRedLines:
+          type: boolean
+          description: 是否确认红线。
+    SignOff:
+      type: object
+      additionalProperties: false
+      required:
+      - signOffId
+      - reviewId
+      - outcome
+      - reviewPackageSha256
+      - signedAt
+      properties:
+        signOffId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 签核主键。
+          example: 12001
+        reviewId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 审查主键。
+          example: 4001
+        outcome:
+          allOf:
+          - $ref: '#/components/schemas/SignOffOutcome'
+          description: 签核结果；见 SignOffOutcome。
+        reviewPackageSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 签核时审查包哈希。
+        signedAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 签核时间。
+    CreateExportRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - reviewId
+      - type
+      properties:
+        reviewId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 审查主键。
+          example: 4001
+        type:
+          allOf:
+          - $ref: '#/components/schemas/ExportType'
+          description: 导出类型；见 ExportType。
+    ExportCreated:
+      type: object
+      additionalProperties: false
+      required:
+      - exportId
+      - reviewId
+      - type
+      - contentSha256
+      - location
+      - createdAt
+      properties:
+        exportId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 导出主键。
+          example: 13001
+        reviewId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 审查主键。
+          example: 4001
+        type:
+          allOf:
+          - $ref: '#/components/schemas/ExportType'
+          description: 导出类型；见 ExportType。
+        contentSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 导出内容哈希。
+        location:
+          type: string
+          description: 固定 GET /exports 的查询地址。
+          example: /api/contract-review/exports?exportId=13001
+        createdAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 创建时间。
+    ReviewPackageReviewIdentity:
+      type: object
+      additionalProperties: false
+      required:
+      - reviewId
+      - matterId
+      - documentId
+      properties:
+        reviewId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 审查主键。
+          example: 4001
+        matterId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 事项主键。
+          example: 1001
+        documentId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 文档主键。
+          example: 2001
+    ReviewPackageDocumentIdentity:
+      type: object
+      additionalProperties: false
+      required:
+      - documentId
+      - contentSha256
+      properties:
+        documentId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 文档主键。
+          example: 2001
+        contentSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 文档内容哈希。
+    ReviewPackagePayload:
+      type: object
+      additionalProperties: false
+      description: 规范化后参与 SHA-256 计算的审查包载荷；不得包含 reviewPackageSha256。发现按 finding_kind（1/2）排序；修订按 target_type（1/2/3）排序；修订标志按
+        flag 数字 code 升序。
+      required:
+      - review
+      - document
+      - playbook
+      - executionSnapshot
+      - checks
+      - coverage
+      - findings
+      - legalBases
+      - revisions
+      - openRedLineFindingIds
+      properties:
+        review:
+          allOf:
+          - $ref: '#/components/schemas/ReviewPackageReviewIdentity'
+          description: 审查身份。
+        document:
+          allOf:
+          - $ref: '#/components/schemas/ReviewPackageDocumentIdentity'
+          description: 文档身份。
+        playbook:
+          allOf:
+          - $ref: '#/components/schemas/PlaybookReference'
+          description: 规则包引用。
+        executionSnapshot:
+          allOf:
+          - $ref: '#/components/schemas/ExecutionSnapshot'
+          description: 执行依赖快照。
+        checks:
+          type: array
+          description: 检查汇总列表。
+          items:
+            $ref: '#/components/schemas/CheckSummary'
+        coverage:
+          type: array
+          description: 覆盖明细列表。
+          items:
+            $ref: '#/components/schemas/CoverageItem'
+        findings:
+          type: array
+          description: 发现列表。
+          items:
+            $ref: '#/components/schemas/Finding'
+        legalBases:
+          type: array
+          description: 法条关联列表；哈希排序按 finding_id、basis_type、legal_basis_snapshot_id。
+          items:
+            $ref: '#/components/schemas/LegalBasisReference'
+        revisions:
+          type: array
+          description: 修订列表。
+          items:
+            $ref: '#/components/schemas/Revision'
+        openRedLineFindingIds:
+          type: array
+          description: 未确认红线发现主键列表。
+          items:
+            $ref: '#/components/schemas/ResourceId'
+    ReviewPackage:
+      type: object
+      additionalProperties: false
+      required:
+      - payload
+      - reviewPackageSha256
+      properties:
+        payload:
+          allOf:
+          - $ref: '#/components/schemas/ReviewPackagePayload'
+          description: 审查包载荷。
+        reviewPackageSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 审查包哈希。
+    ExportDetail:
+      oneOf:
+      - $ref: '#/components/schemas/ReviewPackageJsonExportDetail'
+      - $ref: '#/components/schemas/OpinionMarkdownExportDetail'
+      - $ref: '#/components/schemas/RevisionListJsonExportDetail'
+      discriminator:
+        propertyName: type
+        mapping:
+          '1': '#/components/schemas/ReviewPackageJsonExportDetail'
+          '2': '#/components/schemas/OpinionMarkdownExportDetail'
+          '3': '#/components/schemas/RevisionListJsonExportDetail'
+    ReviewPackageJsonExportDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - exportId
+      - reviewId
+      - type
+      - contentSha256
+      - content
+      - createdAt
+      properties:
+        exportId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 导出主键。
+          example: 13001
+        reviewId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 审查主键。
+          example: 4001
+        type:
+          type: integer
+          const: 1
+          description: 1=REVIEW_PACKAGE_JSON（审查包 JSON）。
+        contentSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 导出内容哈希。
+        content:
+          allOf:
+          - $ref: '#/components/schemas/ReviewPackage'
+          description: 审查包内容。
+        createdAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 创建时间。
+    OpinionMarkdownExportDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - exportId
+      - reviewId
+      - type
+      - contentSha256
+      - content
+      - createdAt
+      properties:
+        exportId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 导出主键。
+          example: 13001
+        reviewId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 审查主键。
+          example: 4001
+        type:
+          type: integer
+          const: 2
+          description: 2=OPINION_MARKDOWN（意见书 Markdown）。
+        contentSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 导出内容哈希。
+        content:
+          type: string
+          description: 意见 Markdown。
+        createdAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 创建时间。
+    RevisionListJsonExportDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - exportId
+      - reviewId
+      - type
+      - contentSha256
+      - content
+      - createdAt
+      properties:
+        exportId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 导出主键。
+          example: 13001
+        reviewId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 审查主键。
+          example: 4001
+        type:
+          type: integer
+          const: 3
+          description: 3=REVISION_LIST_JSON（修订清单 JSON）。
+        contentSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 导出内容哈希。
+        content:
+          type: array
+          description: 修订清单。
+          items:
+            $ref: '#/components/schemas/Revision'
+        createdAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 创建时间。
+    CreatePlaybookRequest:
+      type: object
+      additionalProperties: false
+      description: 一个完整规则包 bundle；rules 保存全部定义，checks 按执行顺序引用 rules 并覆盖已声明参数。
+      required:
+      - playbookCode
+      - version
+      - contractType
+      - stance
+      - posture
+      - disclaimer
+      - rules
+      - checks
+      properties:
+        playbookCode:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 规则包业务编码。
+          example: sale-goods-party-a-standard
+        version:
+          type: integer
+          minimum: 1
+          description: 版本号，从 1 递增。
+        contractType:
+          allOf:
+          - $ref: '#/components/schemas/ContractType'
+          description: 合同类型；见 ContractType。
+        stance:
+          allOf:
+          - $ref: '#/components/schemas/Stance'
+          description: 立场；见 Stance。
+        posture:
+          allOf:
+          - $ref: '#/components/schemas/Posture'
+          description: 口径；见 Posture。
+        disclaimer:
+          type: string
+          minLength: 1
+          description: 免责声明。
+        rules:
+          type: array
+          minItems: 1
+          description: 检查定义目录。
+          items:
+            $ref: '#/components/schemas/CheckDefinition'
+        checks:
+          type: array
+          minItems: 1
+          description: 有序执行配置。
+          items:
+            $ref: '#/components/schemas/CheckReference'
+    CheckParameterDefinition:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - type
+      - required
+      - defaultValue
+      properties:
+        name:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 参数名。
+        type:
+          allOf:
+          - $ref: '#/components/schemas/ParamType'
+          description: 参数类型；见 ParamType。
+        required:
+          type: boolean
+          description: 是否必填。
+        description:
+          type: string
+          description: 参数说明。
+        defaultValue:
+          oneOf:
+          - type: string
+          - type: integer
+          - type: number
+          - type: boolean
+          - type: array
+            items:
+              type: string
+          - type: 'null'
+          description: 默认值。
+    CheckParameterOverride:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - value
+      properties:
+        name:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 参数名。
+        value:
+          oneOf:
+          - type: string
+          - type: integer
+          - type: number
+          - type: boolean
+          - type: array
+            items:
+              type: string
+          description: 覆盖值。
+    CheckReference:
+      type: object
+      additionalProperties: false
+      description: 按数组顺序执行；checkCode 必须引用同一 bundle 的 rules，params 只能覆盖已声明参数。
+      required:
+      - checkCode
+      properties:
+        checkCode:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 检查业务编码。
+        params:
+          type: array
+          default: []
+          description: 参数覆盖列表。
+          items:
+            $ref: '#/components/schemas/CheckParameterOverride'
+    DeterministicPredicate:
+      type: object
+      additionalProperties: false
+      required:
+      - entity
+      - op
+      properties:
+        entity:
+          allOf:
+          - $ref: '#/components/schemas/EntityType'
+          description: 要素类型；见 EntityType。
+        op:
+          allOf:
+          - $ref: '#/components/schemas/PredicateOp'
+          description: 谓词运算；见 PredicateOp。
+        value:
+          oneOf:
+          - type: string
+          - type: integer
+          - type: number
+          - type: boolean
+          - type: 'null'
+          description: 比较值；PRESENT/ABSENT 可为 null。
+    ApplicabilitySpec:
+      type: object
+      additionalProperties: false
+      required:
+      - applicableSubjects
+      - applicableScenarios
+      - requiredFacts
+      - constitutiveConditions
+      - exceptions
+      - legalConsequences
+      - liabilityBasis
+      properties:
+        applicableSubjects:
+          type: array
+          minItems: 1
+          description: 适用主体。
+          items:
+            type: string
+            minLength: 1
+        applicableScenarios:
+          type: array
+          minItems: 1
+          description: 适用场景。
+          items:
+            type: string
+            minLength: 1
+        requiredFacts:
+          type: array
+          description: 所需事实。
+          items:
+            type: string
+            minLength: 1
+        constitutiveConditions:
+          type: array
+          minItems: 1
+          description: 构成要件。
+          items:
+            type: string
+            minLength: 1
+        exceptions:
+          type: array
+          description: 例外情形。
+          items:
+            type: string
+            minLength: 1
+        legalConsequences:
+          type: array
+          minItems: 1
+          description: 法律后果。
+          items:
+            type: string
+            minLength: 1
+        liabilityBasis:
+          type: string
+          minLength: 1
+          description: 责任依据说明。
+    PlaybookLegalBasisRef:
+      type: object
+      additionalProperties: false
+      required:
+      - snapshotId
+      - documentName
+      - articleNumber
+      - basisType
+      properties:
+        snapshotId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 法条快照主键。
+          example: 8001
+        documentName:
+          type: string
+          minLength: 1
+          description: 法规名称。
+        articleNumber:
+          type: string
+          minLength: 1
+          description: 条款项编号。
+        paragraphNumber:
+          type:
+          - string
+          - 'null'
+          description: 款编号；无则 null。
+        itemNumber:
+          type:
+          - string
+          - 'null'
+          description: 项编号；无则 null。
+        basisType:
+          allOf:
+          - $ref: '#/components/schemas/BasisType'
+          description: 依据类型；见 BasisType。
+    CheckDefinition:
+      type: object
+      additionalProperties: false
+      required:
+      - checkCode
+      - parameterDefinitions
+      - gate
+      - matcher
+      - riskType
+      - required
+      - coverageMode
+      - severity
+      - redLine
+      - action
+      - hints
+      - verifyQuestion
+      - predicate
+      - preferredText
+      - fallbackText
+      - legalBasisRefs
+      - applicabilitySpec
+      properties:
+        checkCode:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 检查业务编码。
+        parameterDefinitions:
+          type: array
+          description: 参数定义列表。
+          items:
+            $ref: '#/components/schemas/CheckParameterDefinition'
+        gate:
+          allOf:
+          - $ref: '#/components/schemas/Gate'
+          description: 门禁；见 Gate。
+        matcher:
+          allOf:
+          - $ref: '#/components/schemas/Matcher'
+          description: 匹配器；见 Matcher。
+        riskType:
+          allOf:
+          - $ref: '#/components/schemas/RiskType'
+          description: 风险性质；见 RiskType。
+        required:
+          type: boolean
+          description: 是否必检。
+        coverageMode:
+          allOf:
+          - $ref: '#/components/schemas/CoverageMode'
+          description: 覆盖模式；见 CoverageMode。
+        severity:
+          allOf:
+          - $ref: '#/components/schemas/Severity'
+          description: 严重等级；见 Severity。
+        redLine:
+          type: boolean
+          description: 是否红线。
+        action:
+          allOf:
+          - $ref: '#/components/schemas/FindingAction'
+          description: 建议动作；见 FindingAction。
+        hints:
+          type: array
+          description: 检索或判定提示。
+          items:
+            type: string
+            minLength: 1
+        verifyQuestion:
+          type:
+          - string
+          - 'null'
+          description: 核验问题；确定性检查可为 null。
+        predicate:
+          anyOf:
+          - $ref: '#/components/schemas/DeterministicPredicate'
+          - type: 'null'
+          description: 确定性谓词；非确定性匹配器可为 null。
+        preferredText:
+          type:
+          - string
+          - 'null'
+          description: 首选建议文本。
+        fallbackText:
+          type:
+          - string
+          - 'null'
+          description: 备选建议文本。
+        legalBasisRefs:
+          type: array
+          description: 法条引用。
+          items:
+            $ref: '#/components/schemas/PlaybookLegalBasisRef'
+        applicabilitySpec:
+          anyOf:
+          - $ref: '#/components/schemas/ApplicabilitySpec'
+          - type: 'null'
+          description: 适用性规范；无则 null。
+    Playbook:
+      type: object
+      additionalProperties: false
+      description: 不可变规则包 bundle；rules 是定义目录，checks 是有序执行配置。
+      required:
+      - id
+      - playbookCode
+      - version
+      - contractType
+      - stance
+      - posture
+      - disclaimer
+      - status
+      - rules
+      - checks
+      - contentSha256
+      - createdBy
+      - createdAt
+      - updatedAt
+      properties:
+        id:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 规则包资源主键。
+          example: 5001
+        playbookCode:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 规则包业务编码。
+          example: sale-goods-party-a-standard
+        version:
+          type: integer
+          minimum: 1
+          description: 版本号。
+        contractType:
+          allOf:
+          - $ref: '#/components/schemas/ContractType'
+          description: 合同类型；见 ContractType。
+        stance:
+          allOf:
+          - $ref: '#/components/schemas/Stance'
+          description: 立场；见 Stance。
+        posture:
+          allOf:
+          - $ref: '#/components/schemas/Posture'
+          description: 口径；见 Posture。
+        disclaimer:
+          type: string
+          description: 免责声明。
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PlaybookStatus'
+          description: 规则包状态；见 PlaybookStatus。
+        rules:
+          type: array
+          description: 检查定义目录。
+          items:
+            $ref: '#/components/schemas/CheckDefinition'
+        checks:
+          type: array
+          description: 有序执行配置。
+          items:
+            $ref: '#/components/schemas/CheckReference'
+        contentSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 内容哈希。
+        createdBy:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 创建人账号标识。
+        createdAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 创建时间。
+        updatedAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 更新时间。
+        publishedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 发布时间；未发布为 null。
+    PlaybookVersionRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - playbookCode
+      - version
+      properties:
+        playbookCode:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 规则包业务编码。
+        version:
+          type: integer
+          minimum: 1
+          description: 版本号。
+    PublishPlaybookRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - playbookCode
+      - version
+      - expectedContentSha256
+      properties:
+        playbookCode:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 规则包业务编码。
+        version:
+          type: integer
+          minimum: 1
+          description: 版本号。
+        expectedContentSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 期望内容哈希，用于乐观并发控制。
+    ValidationIssue:
+      type: object
+      additionalProperties: false
+      required:
+      - internalReasonCode
+      - message
+      properties:
+        internalReasonCode:
+          type: string
+          description: 规则包静态或黄金集校验的内部原因标识，不是平台业务错误码。
+        message:
+          type: string
+          description: 问题说明。
+        checkCode:
+          type:
+          - string
+          - 'null'
+          description: 相关检查业务编码；无则 null。
+        location:
+          type:
+          - string
+          - 'null'
+          description: 问题位置；无则 null。
+    ValidationMetrics:
+      type: object
+      additionalProperties: false
+      required:
+      - profileExact
+      - redlineCheckCoverage
+      - redlineRecall
+      - evidenceOk
+      - absenceValid
+      - legalBasisValid
+      properties:
+        profileExact:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: 画像精确率。
+        redlineCheckCoverage:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: 红线检查覆盖率。
+        redlineRecall:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: 红线召回率。
+        evidenceOk:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: 证据合格率。
+        absenceValid:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: 缺失判定有效率。
+        legalBasisValid:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: 法条依据有效率。
+    PlaybookValidation:
+      type: object
+      additionalProperties: false
+      required:
+      - playbookCode
+      - version
+      - status
+      - contentSha256
+      - errors
+      - warnings
+      - metrics
+      - validatedAt
+      properties:
+        playbookCode:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 规则包业务编码。
+        version:
+          type: integer
+          minimum: 1
+          description: 版本号。
+        status:
+          type: integer
+          enum:
+          - 1
+          - 2
+          description: 1=DRAFT（草稿）；2=VALIDATED（已校验）。
+        contentSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 内容哈希。
+        errors:
+          type: array
+          description: 错误列表。
+          items:
+            $ref: '#/components/schemas/ValidationIssue'
+        warnings:
+          type: array
+          description: 警告列表。
+          items:
+            $ref: '#/components/schemas/ValidationIssue'
+        metrics:
+          allOf:
+          - $ref: '#/components/schemas/ValidationMetrics'
+          description: 校验指标。
+        validatedAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 校验时间。
+    CreateLegalBasisSnapshotRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - documentName
+      - issuingAuthority
+      - articleNumber
+      - originalText
+      - promulgationDate
+      - effectiveDate
+      - sourceUrl
+      - versionNo
+      properties:
+        documentName:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: 法规名称。
+        issuingAuthority:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: 制定机关。
+        articleNumber:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 条款项编号。
+        paragraphNumber:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+          description: 款编号；无则 null。
+        itemNumber:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+          description: 项编号；无则 null。
+        originalText:
+          type: string
+          minLength: 1
+          description: 法条原文。
+        promulgationDate:
+          type: string
+          format: date
+          description: 公布日期。
+        effectiveDate:
+          type: string
+          format: date
+          description: 施行日期。
+        expiryDate:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: 失效日期；无则 null。
+        sourceUrl:
+          type: string
+          format: uri
+          description: 来源 URL。
+        versionNo:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 版本号标签。
+        supersedesSnapshotId:
+          oneOf:
+          - $ref: '#/components/schemas/ResourceId'
+          - type: 'null'
+          description: 被替代的旧快照主键；无则 null。
+          example: 8001
+    LegalBasisReviewRecord:
+      type: object
+      additionalProperties: false
+      required:
+      - reviewerId
+      - decision
+      - comment
+      - reviewedAt
+      properties:
+        reviewerId:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 复核人账号标识。
+        decision:
+          allOf:
+          - $ref: '#/components/schemas/LegalBasisReviewDecision'
+          description: 复核决定；见 LegalBasisReviewDecision。
+        comment:
+          type: string
+          description: 复核意见。
+        reviewedAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 复核时间。
+    LegalBasisSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+      - snapshotId
+      - documentName
+      - issuingAuthority
+      - articleNumber
+      - originalText
+      - promulgationDate
+      - effectiveDate
+      - sourceUrl
+      - versionNo
+      - sourceVerification
+      - validityStatus
+      - temporalApplicability
+      - verifiedAt
+      - status
+      - contentSha256
+      - reviews
+      - createdBy
+      - createdAt
+      - updatedAt
+      properties:
+        snapshotId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 法条快照主键。
+          example: 8001
+        documentName:
+          type: string
+          description: 法规名称。
+        issuingAuthority:
+          type: string
+          description: 制定机关。
+        articleNumber:
+          type: string
+          description: 条款项编号。
+        paragraphNumber:
+          type:
+          - string
+          - 'null'
+          description: 款编号；无则 null。
+        itemNumber:
+          type:
+          - string
+          - 'null'
+          description: 项编号；无则 null。
+        originalText:
+          type: string
+          description: 法条原文。
+        promulgationDate:
+          type: string
+          format: date
+          description: 公布日期。
+        effectiveDate:
+          type: string
+          format: date
+          description: 施行日期。
+        expiryDate:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: 失效日期；无则 null。
+        sourceUrl:
+          type: string
+          format: uri
+          description: 来源 URL。
+        versionNo:
+          type: string
+          description: 版本号标签。
+        sourceVerification:
+          allOf:
+          - $ref: '#/components/schemas/SourceVerification'
+          description: 来源核验；见 SourceVerification。
+        validityStatus:
+          allOf:
+          - $ref: '#/components/schemas/ValidityStatus'
+          description: 效力状态；见 ValidityStatus。
+        temporalApplicability:
+          allOf:
+          - $ref: '#/components/schemas/TemporalApplicability'
+          description: 时间适用；见 TemporalApplicability。
+        verifiedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 核验时间；未核验为 null。
+        supersedesSnapshotId:
+          oneOf:
+          - $ref: '#/components/schemas/ResourceId'
+          - type: 'null'
+          description: 被替代的旧快照主键；无则 null。
+        status:
+          allOf:
+          - $ref: '#/components/schemas/LegalBasisSnapshotStatus'
+          description: 治理状态；见 LegalBasisSnapshotStatus。
+        contentSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 内容哈希。
+        reviews:
+          type: array
+          description: 复核记录。
+          items:
+            $ref: '#/components/schemas/LegalBasisReviewRecord'
+        createdBy:
+          allOf:
+          - $ref: '#/components/schemas/NonBlankId'
+          description: 创建人账号标识。
+        createdAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 创建时间。
+        updatedAt:
+          allOf:
+          - $ref: '#/components/schemas/UtcDateTime'
+          description: 更新时间。
+        publishedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 发布时间；未发布为 null。
+        retiredAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 退役时间；未退役为 null。
+        retirementReason:
+          type:
+          - string
+          - 'null'
+          description: 退役原因；未退役为 null。
+    ReviewLegalBasisSnapshotRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - snapshotId
+      - decision
+      - comment
+      - expectedContentSha256
+      properties:
+        snapshotId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 法条快照主键。
+          example: 8001
+        decision:
+          allOf:
+          - $ref: '#/components/schemas/LegalBasisReviewDecision'
+          description: 复核决定；见 LegalBasisReviewDecision。
+        comment:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: 复核意见。
+        expectedContentSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 期望内容哈希。
+    LegalBasisSnapshotHashRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - snapshotId
+      - expectedContentSha256
+      properties:
+        snapshotId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 法条快照主键。
+          example: 8001
+        expectedContentSha256:
+          allOf:
+          - $ref: '#/components/schemas/Sha256'
+          description: 期望内容哈希。
+    RetireLegalBasisSnapshotRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - snapshotId
+      - reason
+      properties:
+        snapshotId:
+          allOf:
+          - $ref: '#/components/schemas/ResourceId'
+          description: 法条快照主键。
+          example: 8001
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: 退役原因。
+    PageMetadata:
+      type: object
+      additionalProperties: false
+      required:
+      - page
+      - size
+      - total
+      - hasNext
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          description: 当前页码。
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: 每页条数。
+        total:
+          type: integer
+          minimum: 0
+          description: 总条数。
+        hasNext:
+          type: boolean
+          description: 是否有下一页。
+    CheckPage:
+      unevaluatedProperties: false
+      allOf:
+      - $ref: '#/components/schemas/PageMetadata'
+      - type: object
+        required:
+        - items
+        properties:
+          items:
+            type: array
+            description: 检查汇总分页项。
+            items:
+              $ref: '#/components/schemas/CheckSummary'
+        additionalProperties: false
+    CoveragePage:
+      unevaluatedProperties: false
+      allOf:
+      - $ref: '#/components/schemas/PageMetadata'
+      - type: object
+        required:
+        - items
+        properties:
+          items:
+            type: array
+            description: 覆盖明细分页项。
+            items:
+              $ref: '#/components/schemas/CoverageItem'
+        additionalProperties: false
+    FindingPage:
+      unevaluatedProperties: false
+      allOf:
+      - $ref: '#/components/schemas/PageMetadata'
+      - type: object
+        required:
+        - items
+        properties:
+          items:
+            type: array
+            description: 发现分页项。
+            items:
+              $ref: '#/components/schemas/Finding'
+        additionalProperties: false
+    PlaybookPage:
+      unevaluatedProperties: false
+      allOf:
+      - $ref: '#/components/schemas/PageMetadata'
+      - type: object
+        required:
+        - items
+        properties:
+          items:
+            type: array
+            description: 规则包分页项。
+            items:
+              $ref: '#/components/schemas/Playbook'
+        additionalProperties: false
+    LegalBasisSnapshotPage:
+      unevaluatedProperties: false
+      allOf:
+      - $ref: '#/components/schemas/PageMetadata'
+      - type: object
+        required:
+        - items
+        properties:
+          items:
+            type: array
+            description: 法条快照分页项。
+            items:
+              $ref: '#/components/schemas/LegalBasisSnapshot'
+        additionalProperties: false
+    MatterResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfMatter'
+      - $ref: '#/components/schemas/ErrorResult'
+    MatterDetailResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfMatterDetail'
+      - $ref: '#/components/schemas/ErrorResult'
+    DocumentUploadResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfDocumentUpload'
+      - $ref: '#/components/schemas/ErrorResult'
+    DocumentDetailResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfDocumentDetail'
+      - $ref: '#/components/schemas/ErrorResult'
+    ReviewAcceptedResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfReviewAccepted'
+      - $ref: '#/components/schemas/ErrorResult'
+    ReviewDetailResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfReviewDetail'
+      - $ref: '#/components/schemas/ErrorResult'
+    CheckPageResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfCheckPage'
+      - $ref: '#/components/schemas/ErrorResult'
+    CoveragePageResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfCoveragePage'
+      - $ref: '#/components/schemas/ErrorResult'
+    FindingPageResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfFindingPage'
+      - $ref: '#/components/schemas/ErrorResult'
+    RevisionsAcceptedResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfRevisionsAccepted'
+      - $ref: '#/components/schemas/ErrorResult'
+    RevisionListResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfRevisionList'
+      - $ref: '#/components/schemas/ErrorResult'
+    SignOffResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfSignOff'
+      - $ref: '#/components/schemas/ErrorResult'
+    ExportCreatedResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfExportCreated'
+      - $ref: '#/components/schemas/ErrorResult'
+    ExportDetailResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfExportDetail'
+      - $ref: '#/components/schemas/ErrorResult'
+    PlaybookResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfPlaybook'
+      - $ref: '#/components/schemas/ErrorResult'
+    PlaybookPageResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfPlaybookPage'
+      - $ref: '#/components/schemas/ErrorResult'
+    PlaybookValidationResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfPlaybookValidation'
+      - $ref: '#/components/schemas/ErrorResult'
+    LegalBasisSnapshotResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfLegalBasisSnapshot'
+      - $ref: '#/components/schemas/ErrorResult'
+    LegalBasisSnapshotPageResult:
+      oneOf:
+      - $ref: '#/components/schemas/ResultOfLegalBasisSnapshotPage'
+      - $ref: '#/components/schemas/ErrorResult'
+    ResultOfMatter:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/Matter'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfMatterDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/MatterDetail'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfDocumentUpload:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/DocumentUpload'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfDocumentDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/DocumentDetail'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfReviewAccepted:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/ReviewAccepted'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfReviewDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/ReviewDetail'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfCheckPage:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/CheckPage'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfCoveragePage:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/CoveragePage'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfFindingPage:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/FindingPage'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfRevisionsAccepted:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/RevisionsAccepted'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfRevisionList:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/RevisionList'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfSignOff:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/SignOff'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfExportCreated:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/ExportCreated'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfExportDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/ExportDetail'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfPlaybook:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/Playbook'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfPlaybookPage:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/PlaybookPage'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfPlaybookValidation:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/PlaybookValidation'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfLegalBasisSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/LegalBasisSnapshot'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。
+    ResultOfLegalBasisSnapshotPage:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      - traceId
+      properties:
+        code:
+          type: integer
+          const: 200
+          description: 成功固定为 200。
+        message:
+          type: string
+          description: 成功说明。
+        data:
+          allOf:
+          - $ref: '#/components/schemas/LegalBasisSnapshotPage'
+          description: 业务成功载荷。
+        traceId:
+          type: string
+          description: 链路追踪标识。

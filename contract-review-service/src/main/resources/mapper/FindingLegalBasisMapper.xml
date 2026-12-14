@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.FindingLegalBasisMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.FindingLegalBasisEntity">
+        <id property="id" column="id"/>
+        <result property="findingId" column="finding_id"/>
+        <result property="legalBasisSnapshotId" column="legal_basis_snapshot_id"/>
+        <result property="basisType" column="basis_type"/>
+        <result property="applicabilityExplanation" column="applicability_explanation"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT id, finding_id, legal_basis_snapshot_id, basis_type, applicability_explanation, created_at
+        FROM finding_legal_basis
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO finding_legal_basis (finding_id, legal_basis_snapshot_id, basis_type, applicability_explanation, created_at)
+        VALUES (#{findingId}, #{legalBasisSnapshotId}, #{basisType}, #{applicabilityExplanation}, #{createdAt})
+    </insert>
+
+</mapper>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.ReviewStepMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.ReviewStepEntity">
+        <id property="id" column="id"/>
+        <result property="reviewId" column="review_id"/>
+        <result property="stage" column="stage"/>
+        <result property="inputSha256" column="input_sha256"/>
+        <result property="outputSha256" column="output_sha256"/>
+        <result property="promptSha256" column="prompt_sha256"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT id, review_id, stage, input_sha256, output_sha256, prompt_sha256, created_at
+        FROM review_step
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO review_step (review_id, stage, input_sha256, output_sha256, prompt_sha256, created_at)
+        VALUES (#{reviewId}, #{stage}, #{inputSha256}, #{outputSha256}, #{promptSha256}, #{createdAt})
+    </insert>
+
+</mapper>

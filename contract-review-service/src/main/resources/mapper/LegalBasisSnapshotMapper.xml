@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.LegalBasisSnapshotMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.LegalBasisSnapshotEntity">
+        <id property="id" column="id"/>
+        <result property="lawName" column="law_name"/>
+        <result property="issuingAuthority" column="issuing_authority"/>
+        <result property="articleRef" column="article_ref"/>
+        <result property="articleText" column="article_text"/>
+        <result property="publishDate" column="publish_date"/>
+        <result property="effectiveDate" column="effective_date"/>
+        <result property="repealDate" column="repeal_date"/>
+        <result property="sourceUrl" column="source_url"/>
+        <result property="versionLabel" column="version_label"/>
+        <result property="sourceVerification" column="source_verification"/>
+        <result property="validityStatus" column="validity_status"/>
+        <result property="temporalApplicability" column="temporal_applicability"/>
+        <result property="governanceStatus" column="governance_status"/>
+        <result property="contentSha256" column="content_sha256"/>
+        <result property="extraJson" column="extra_json"/>
+        <result property="supersedesSnapshotId" column="supersedes_snapshot_id"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="reviewedBy" column="reviewed_by"/>
+        <result property="publishedBy" column="published_by"/>
+        <result property="reviewedAt" column="reviewed_at"/>
+        <result property="publishedAt" column="published_at"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT id, law_name, issuing_authority, article_ref, article_text, publish_date, effective_date, repeal_date, source_url, version_label, source_verification, validity_status, temporal_applicability, governance_status, content_sha256, extra_json, supersedes_snapshot_id, created_by, reviewed_by, published_by, reviewed_at, published_at, created_at, updated_at
+        FROM legal_basis_snapshot
+        WHERE id = #{id}
+    </select>
+
+    <select id="findAll" resultMap="BaseResultMap">
+        SELECT id, law_name, issuing_authority, article_ref, article_text, publish_date, effective_date, repeal_date, source_url, version_label, source_verification, validity_status, temporal_applicability, governance_status, content_sha256, extra_json, supersedes_snapshot_id, created_by, reviewed_by, published_by, reviewed_at, published_at, created_at, updated_at
+        FROM legal_basis_snapshot
+        ORDER BY id
+    </select>
+
+    <insert id="insert">
+        INSERT INTO legal_basis_snapshot (id, law_name, issuing_authority, article_ref, article_text, publish_date, effective_date, repeal_date, source_url, version_label, source_verification, validity_status, temporal_applicability, governance_status, content_sha256, extra_json, supersedes_snapshot_id, created_by, reviewed_by, published_by, reviewed_at, published_at, created_at, updated_at)
+        VALUES (#{id}, #{lawName}, #{issuingAuthority}, #{articleRef}, #{articleText}, #{publishDate}, #{effectiveDate}, #{repealDate}, #{sourceUrl}, #{versionLabel}, #{sourceVerification}, #{validityStatus}, #{temporalApplicability}, #{governanceStatus}, #{contentSha256}, #{extraJson}, #{supersedesSnapshotId}, #{createdBy}, #{reviewedBy}, #{publishedBy}, #{reviewedAt}, #{publishedAt}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <update id="update">
+        UPDATE legal_basis_snapshot
+        SET law_name = #{lawName},
+            issuing_authority = #{issuingAuthority},
+            article_ref = #{articleRef},
+            article_text = #{articleText},
+            publish_date = #{publishDate},
+            effective_date = #{effectiveDate},
+            repeal_date = #{repealDate},
+            source_url = #{sourceUrl},
+            version_label = #{versionLabel},
+            source_verification = #{sourceVerification},
+            validity_status = #{validityStatus},
+            temporal_applicability = #{temporalApplicability},
+            governance_status = #{governanceStatus},
+            content_sha256 = #{contentSha256},
+            extra_json = #{extraJson},
+            supersedes_snapshot_id = #{supersedesSnapshotId},
+            reviewed_by = #{reviewedBy},
+            published_by = #{publishedBy},
+            reviewed_at = #{reviewedAt},
+            published_at = #{publishedAt},
+            updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
+
+</mapper>

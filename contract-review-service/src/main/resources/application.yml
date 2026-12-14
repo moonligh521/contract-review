@@ -1,0 +1,129 @@
+spring:
+  application:
+    name: contract-review
+  config:
+    import:
+      - optional:file:./config/application-local.yml
+      - optional:file:./contract-review-service/config/application-local.yml
+      - optional:file:../../config/application-local.yml
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 110s
+  datasource:
+    # url / username / password 只写 gitignore 的 application-local.yml，本文件不放密钥键。
+    url: jdbc:mysql://127.0.0.1:3306/contract_review?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8&useUnicode=true&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true&sessionVariables=innodb_lock_wait_timeout=5
+    username: root
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 30
+      minimum-idle: 10
+      connection-timeout: 3000
+      connection-init-sql: SET time_zone = '+08:00'
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      timeout: 8s
+
+server:
+  port: 18095
+  shutdown: graceful
+  tomcat:
+    max-connections: 10000
+    accept-count: 500
+    connection-timeout: 5s
+
+moonligh:
+  idempotency:
+    enabled: true
+    path-prefixes:
+      - /api/contract-review/
+    min-length: 8
+    max-length: 128
+
+consult:
+  auth:
+    # jwt-secret 只写 application-local.yml
+    jwt-ttl-hours: 168
+    open-paths:
+      - /actuator/health
+      - /actuator/health/liveness
+      - /actuator/health/readiness
+      - /actuator/prometheus
+    open-path-prefixes: []
+    staff-only-prefixes:
+      - /api/contract-review/admin/
+
+management:
+  tracing:
+    export:
+      enabled: true
+    sampling:
+      probability: 1.0
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+contract:
+  observability:
+    enabled: true
+    capture-payloads: false
+    langfuse:
+      public-url: ""
+      project-id: contract-review
+      retention-days: 30
+      public-key: ""
+      secret-key: ""
+  redisson:
+    enabled: true
+    config-file: ""
+    timeout: 1s
+    pool-size: 64
+  mq:
+    enabled: true
+  xxl:
+    enabled: false
+    admin-addresses: http://127.0.0.1:18080
+    appname: contract-review
+    ip: ""
+    port: 19995
+    access-token: ""
+    log-path: ./logs/xxl-job
+    log-retention-days: 30
+
+# 与 datasource 的 127.0.0.1 同一台中间件。配了 name-server 才创建 RocketMQTemplate。
+rocketmq:
+  name-server: 127.0.0.1:9876
+  producer:
+    group: contract-review-producer
+    send-message-timeout: 3000
+    retry-times-when-send-failed: 2
+    retry-times-when-send-async-failed: 2
+
+mybatis:
+  mapper-locations: classpath:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+model:
+  api-key: ""
+  base-url: https://api.deepseek.com
+  model-name: deepseek-v4-flash
+  cache-ttl-hours: 168
+  judge:
+    timeout-ms: 30000
+    max-concurrency: 32
+    global-max-concurrency: 0
+    acquire-wait-ms: 800
+    invalid-output-retries: 1
+    timeout-retries: 1

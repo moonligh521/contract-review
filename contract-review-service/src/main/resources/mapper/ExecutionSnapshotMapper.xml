@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.ExecutionSnapshotMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.ExecutionSnapshotEntity">
+        <id property="id" column="id"/>
+        <result property="reviewId" column="review_id"/>
+        <result property="playbookContentSha256" column="playbook_content_sha256"/>
+        <result property="checkDefinitionSha256" column="check_definition_sha256"/>
+        <result property="ruleEngineVersion" column="rule_engine_version"/>
+        <result property="appBuildVersion" column="app_build_version"/>
+        <result property="gitCommit" column="git_commit"/>
+        <result property="parserVersion" column="parser_version"/>
+        <result property="segmenterVersion" column="segmenter_version"/>
+        <result property="outputSchemaVersion" column="output_schema_version"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT id, review_id, playbook_content_sha256, check_definition_sha256, rule_engine_version, app_build_version, git_commit, parser_version, segmenter_version, output_schema_version, created_at
+        FROM execution_snapshot
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByReviewId" resultMap="BaseResultMap">
+        SELECT id, review_id, playbook_content_sha256, check_definition_sha256, rule_engine_version, app_build_version, git_commit, parser_version, segmenter_version, output_schema_version, created_at
+        FROM execution_snapshot
+        WHERE review_id = #{reviewId}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO execution_snapshot (id, review_id, playbook_content_sha256, check_definition_sha256, rule_engine_version, app_build_version, git_commit, parser_version, segmenter_version, output_schema_version, created_at)
+        VALUES (#{id}, #{reviewId}, #{playbookContentSha256}, #{checkDefinitionSha256}, #{ruleEngineVersion}, #{appBuildVersion}, #{gitCommit}, #{parserVersion}, #{segmenterVersion}, #{outputSchemaVersion}, #{createdAt})
+    </insert>
+
+    <update id="update">
+        UPDATE execution_snapshot
+        SET playbook_content_sha256 = #{playbookContentSha256},
+            check_definition_sha256 = #{checkDefinitionSha256},
+            rule_engine_version = #{ruleEngineVersion},
+            app_build_version = #{appBuildVersion},
+            git_commit = #{gitCommit},
+            parser_version = #{parserVersion},
+            segmenter_version = #{segmenterVersion},
+            output_schema_version = #{outputSchemaVersion}
+        WHERE id = #{id}
+    </update>
+
+</mapper>

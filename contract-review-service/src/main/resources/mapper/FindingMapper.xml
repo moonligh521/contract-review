@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.FindingMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.FindingEntity">
+        <id property="id" column="id"/>
+        <result property="reviewId" column="review_id"/>
+        <result property="checkExecutionId" column="check_execution_id"/>
+        <result property="checkCode" column="check_code"/>
+        <result property="findingKind" column="finding_kind"/>
+        <result property="riskType" column="risk_type"/>
+        <result property="status" column="status"/>
+        <result property="severity" column="severity"/>
+        <result property="redLine" column="red_line"/>
+        <result property="action" column="action"/>
+        <result property="factDate" column="fact_date"/>
+        <result property="clauseId" column="clause_id"/>
+        <result property="clauseCode" column="clause_code"/>
+        <result property="absenceCoverageCheckExecutionId" column="absence_coverage_check_execution_id"/>
+        <result property="summary" column="summary"/>
+        <result property="dedupKey" column="dedup_key"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT f.id, f.review_id, f.check_execution_id, f.check_code, f.finding_kind, f.risk_type,
+               f.status, f.severity, f.red_line, f.action, f.fact_date, f.clause_id,
+               f.absence_coverage_check_execution_id, f.summary, f.dedup_key, f.created_at,
+               cl.clause_code
+        FROM finding f
+        LEFT JOIN clause cl ON cl.id = f.clause_id
+        WHERE f.id = #{id}
+    </select>
+
+    <select id="findByReviewId" resultMap="BaseResultMap">
+        SELECT f.id, f.review_id, f.check_execution_id, f.check_code, f.finding_kind, f.risk_type,
+               f.status, f.severity, f.red_line, f.action, f.fact_date, f.clause_id,
+               f.absence_coverage_check_execution_id, f.summary, f.dedup_key, f.created_at,
+               cl.clause_code
+        FROM finding f
+        LEFT JOIN clause cl ON cl.id = f.clause_id
+        WHERE f.review_id = #{reviewId}
+        ORDER BY f.id
+    </select>
+
+    <insert id="insert">
+        INSERT INTO finding (id, review_id, check_execution_id, check_code, finding_kind, risk_type, status, severity, red_line, action, fact_date, clause_id, absence_coverage_check_execution_id, summary, dedup_key, created_at)
+        VALUES (#{id}, #{reviewId}, #{checkExecutionId}, #{checkCode}, #{findingKind}, #{riskType}, #{status}, #{severity}, #{redLine}, #{action}, #{factDate}, #{clauseId}, #{absenceCoverageCheckExecutionId}, #{summary}, #{dedupKey}, #{createdAt})
+    </insert>
+
+</mapper>

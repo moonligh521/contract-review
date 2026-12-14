@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.MapperCellMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.EntityCellEntity">
+        <id property="id" column="id"/>
+        <result property="documentId" column="document_id"/>
+        <result property="clauseId" column="clause_id"/>
+        <result property="entityType" column="entity_type"/>
+        <result property="source" column="source"/>
+        <result property="status" column="status"/>
+        <result property="valueType" column="value_type"/>
+        <result property="textValue" column="text_value"/>
+        <result property="numberValue" column="number_value"/>
+        <result property="dateValue" column="date_value"/>
+        <result property="boolValue" column="bool_value"/>
+        <result property="liabilityCapBasis" column="liability_cap_basis"/>
+        <result property="rawText" column="raw_text"/>
+        <result property="charStart" column="char_start"/>
+        <result property="charEnd" column="char_end"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT id, document_id, clause_id, entity_type, source, status, value_type, text_value, number_value, date_value, bool_value, liability_cap_basis, raw_text, char_start, char_end, created_at, updated_at
+        FROM entity_cell
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO entity_cell (document_id, clause_id, entity_type, source, status, value_type, text_value, number_value, date_value, bool_value, liability_cap_basis, raw_text, char_start, char_end, created_at, updated_at)
+        VALUES (#{documentId}, #{clauseId}, #{entityType}, #{source}, #{status}, #{valueType}, #{textValue}, #{numberValue}, #{dateValue}, #{boolValue}, #{liabilityCapBasis}, #{rawText}, #{charStart}, #{charEnd}, #{createdAt}, #{updatedAt})
+    </insert>
+
+</mapper>

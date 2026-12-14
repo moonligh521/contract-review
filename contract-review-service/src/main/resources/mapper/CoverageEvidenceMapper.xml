@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.CoverageEvidenceMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.CoverageEvidenceEntity">
+        <id property="id" column="id"/>
+        <result property="checkCoverageId" column="check_coverage_id"/>
+        <result property="quote" column="quote"/>
+        <result property="charStart" column="char_start"/>
+        <result property="charEnd" column="char_end"/>
+        <result property="sortOrder" column="sort_order"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT id, check_coverage_id, quote, char_start, char_end, sort_order, created_at
+        FROM coverage_evidence
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO coverage_evidence (check_coverage_id, quote, char_start, char_end, sort_order, created_at)
+        VALUES (#{checkCoverageId}, #{quote}, #{charStart}, #{charEnd}, #{sortOrder}, #{createdAt})
+    </insert>
+
+</mapper>

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.CheckExecutionMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.CheckExecutionEntity">
+        <id property="id" column="id"/>
+        <result property="reviewId" column="review_id"/>
+        <result property="checkCode" column="check_code"/>
+        <result property="gate" column="gate"/>
+        <result property="status" column="status"/>
+        <result property="coverageStatus" column="coverage_status"/>
+        <result property="riskType" column="risk_type"/>
+        <result property="severity" column="severity"/>
+        <result property="redLine" column="red_line"/>
+        <result property="action" column="action"/>
+        <result property="expectedClauseCount" column="expected_clause_count"/>
+        <result property="completedClauseCount" column="completed_clause_count"/>
+        <result property="failedClauseCount" column="failed_clause_count"/>
+        <result property="checkDefinitionSha256" column="check_definition_sha256"/>
+        <result property="sortOrder" column="sort_order"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT id, review_id, check_code, gate, status, coverage_status, risk_type, severity, red_line, action, expected_clause_count, completed_clause_count, failed_clause_count, check_definition_sha256, sort_order, created_at
+        FROM check_execution
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByReviewId" resultMap="BaseResultMap">
+        SELECT id, review_id, check_code, gate, status, coverage_status, risk_type, severity, red_line, action, expected_clause_count, completed_clause_count, failed_clause_count, check_definition_sha256, sort_order, created_at
+        FROM check_execution
+        WHERE review_id = #{reviewId}
+        ORDER BY sort_order, id
+    </select>
+
+    <insert id="insert">
+        INSERT INTO check_execution (id, review_id, check_code, gate, status, coverage_status, risk_type, severity, red_line, action, expected_clause_count, completed_clause_count, failed_clause_count, check_definition_sha256, sort_order, created_at)
+        VALUES (#{id}, #{reviewId}, #{checkCode}, #{gate}, #{status}, #{coverageStatus}, #{riskType}, #{severity}, #{redLine}, #{action}, #{expectedClauseCount}, #{completedClauseCount}, #{failedClauseCount}, #{checkDefinitionSha256}, #{sortOrder}, #{createdAt})
+    </insert>
+
+    <update id="update">
+        UPDATE check_execution
+        SET status = #{status},
+            coverage_status = #{coverageStatus},
+            severity = #{severity},
+            red_line = #{redLine},
+            expected_clause_count = #{expectedClauseCount},
+            completed_clause_count = #{completedClauseCount},
+            failed_clause_count = #{failedClauseCount},
+            check_definition_sha256 = #{checkDefinitionSha256},
+            sort_order = #{sortOrder}
+        WHERE id = #{id}
+    </update>
+
+</mapper>

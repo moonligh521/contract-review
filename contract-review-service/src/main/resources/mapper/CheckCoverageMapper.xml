@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.CheckCoverageMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.CheckCoverageEntity">
+        <id property="id" column="id"/>
+        <result property="checkExecutionId" column="check_execution_id"/>
+        <result property="clauseId" column="clause_id"/>
+        <result property="executionStatus" column="execution_status"/>
+        <result property="modelRelation" column="model_relation"/>
+        <result property="filterCode" column="filter_code"/>
+        <result property="filterVersion" column="filter_version"/>
+        <result property="filterReason" column="filter_reason"/>
+        <result property="errorCode" column="error_code"/>
+        <result property="checkCode" column="check_code"/>
+        <result property="clauseCode" column="clause_code"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT cc.id, cc.check_execution_id, cc.clause_id, cc.execution_status, cc.model_relation,
+               cc.filter_code, cc.filter_version, cc.filter_reason, cc.error_code, cc.created_at,
+               ce.check_code, cl.clause_code
+        FROM check_coverage cc
+        INNER JOIN check_execution ce ON ce.id = cc.check_execution_id
+        INNER JOIN clause cl ON cl.id = cc.clause_id
+        WHERE cc.id = #{id}
+    </select>
+
+    <select id="findByReviewId" resultMap="BaseResultMap">
+        SELECT cc.id, cc.check_execution_id, cc.clause_id, cc.execution_status, cc.model_relation,
+               cc.filter_code, cc.filter_version, cc.filter_reason, cc.error_code, cc.created_at,
+               ce.check_code, cl.clause_code
+        FROM check_coverage cc
+        INNER JOIN check_execution ce ON ce.id = cc.check_execution_id
+        INNER JOIN clause cl ON cl.id = cc.clause_id
+        WHERE ce.review_id = #{reviewId}
+        ORDER BY cc.id
+    </select>
+
+    <insert id="insert">
+        INSERT INTO check_coverage (id, check_execution_id, clause_id, execution_status, model_relation, filter_code, filter_version, filter_reason, error_code, created_at)
+        VALUES (#{id}, #{checkExecutionId}, #{clauseId}, #{executionStatus}, #{modelRelation}, #{filterCode}, #{filterVersion}, #{filterReason}, #{errorCode}, #{createdAt})
+    </insert>
+
+</mapper>

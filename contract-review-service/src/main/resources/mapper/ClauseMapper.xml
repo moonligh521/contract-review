@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.ClauseMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.ClauseEntity">
+        <id property="id" column="id"/>
+        <result property="documentId" column="document_id"/>
+        <result property="clauseCode" column="clause_code"/>
+        <result property="heading" column="heading"/>
+        <result property="charStart" column="char_start"/>
+        <result property="charEnd" column="char_end"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT id, document_id, clause_code, heading, char_start, char_end, created_at
+        FROM clause
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByDocumentId" resultMap="BaseResultMap">
+        SELECT id, document_id, clause_code, heading, char_start, char_end, created_at
+        FROM clause
+        WHERE document_id = #{documentId}
+        ORDER BY char_start, id
+    </select>
+
+    <insert id="insert">
+        INSERT INTO clause (id, document_id, clause_code, heading, char_start, char_end, created_at)
+        VALUES (#{id}, #{documentId}, #{clauseCode}, #{heading}, #{charStart}, #{charEnd}, #{createdAt})
+    </insert>
+
+    <update id="update">
+        UPDATE clause
+        SET heading = #{heading},
+            char_start = #{charStart},
+            char_end = #{charEnd}
+        WHERE id = #{id}
+    </update>
+
+</mapper>

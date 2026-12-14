@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.IdempotencyRecordMapper">
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.IdempotencyRecordEntity">
+        <id property="scopeKey" column="scope_key"/>
+        <result property="requestDigest" column="request_digest"/>
+        <result property="responseJson" column="response_json"/>
+        <result property="complete" column="complete"/>
+    </resultMap>
+    <select id="findByScope" resultMap="BaseResultMap">
+        SELECT scope_key, request_digest, response_json, complete
+        FROM idempotency_record WHERE scope_key = #{scope}
+    </select>
+    <insert id="insertIgnore">
+        INSERT IGNORE INTO idempotency_record
+            (scope_key, request_digest, response_json, complete)
+        VALUES (#{scopeKey}, #{requestDigest}, #{responseJson}, #{complete})
+    </insert>
+    <update id="update">
+        UPDATE idempotency_record
+        SET request_digest = #{requestDigest}, response_json = #{responseJson},
+            complete = #{complete}
+        WHERE scope_key = #{scopeKey}
+    </update>
+</mapper>

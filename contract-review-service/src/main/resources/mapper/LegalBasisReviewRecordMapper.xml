@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.LegalBasisReviewRecordMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.LegalBasisReviewRecordEntity">
+        <id property="id" column="id"/>
+        <result property="snapshotId" column="snapshot_id"/>
+        <result property="decision" column="decision"/>
+        <result property="comment" column="comment"/>
+        <result property="reviewerId" column="reviewer_id"/>
+        <result property="expectedContentSha256" column="expected_content_sha256"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT id, snapshot_id, decision, comment, reviewer_id, expected_content_sha256, created_at
+        FROM legal_basis_review_record
+        WHERE id = #{id}
+    </select>
+
+    <select id="findBySnapshotId" resultMap="BaseResultMap">
+        SELECT id, snapshot_id, decision, comment, reviewer_id, expected_content_sha256, created_at
+        FROM legal_basis_review_record
+        WHERE snapshot_id = #{snapshotId}
+        ORDER BY id
+    </select>
+
+    <insert id="insert">
+        INSERT INTO legal_basis_review_record (id, snapshot_id, decision, comment, reviewer_id, expected_content_sha256, created_at)
+        VALUES (#{id}, #{snapshotId}, #{decision}, #{comment}, #{reviewerId}, #{expectedContentSha256}, #{createdAt})
+    </insert>
+
+</mapper>

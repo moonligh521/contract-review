@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.MatterMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.MatterEntity">
+        <id property="id" column="id"/>
+        <result property="tenantId" column="tenant_id"/>
+        <result property="title" column="title"/>
+        <result property="contractType" column="contract_type"/>
+        <result property="stance" column="stance"/>
+        <result property="posture" column="posture"/>
+        <result property="legalAsOfDate" column="legal_as_of_date"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT id, tenant_id, title, contract_type, stance, posture, legal_as_of_date, created_by, created_at, updated_at
+        FROM matter
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO matter (id, tenant_id, title, contract_type, stance, posture, legal_as_of_date, created_by, created_at, updated_at)
+        VALUES (#{id}, #{tenantId}, #{title}, #{contractType}, #{stance}, #{posture}, #{legalAsOfDate}, #{createdBy}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <select id="countDocuments" resultType="int">
+        SELECT COUNT(*) FROM document WHERE matter_id = #{matterId}
+    </select>
+
+    <select id="countReviews" resultType="int">
+        SELECT COUNT(*) FROM review WHERE matter_id = #{matterId}
+    </select>
+
+</mapper>

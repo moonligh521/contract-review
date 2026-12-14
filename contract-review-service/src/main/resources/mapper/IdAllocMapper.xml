@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.IdAllocMapper">
+
+    <insert id="ensureRow">
+        INSERT IGNORE INTO id_alloc (name, next_id)
+        VALUES ('global', 1000)
+    </insert>
+
+    <update id="increment">
+        UPDATE id_alloc
+        SET next_id = LAST_INSERT_ID(next_id + 1)
+        WHERE name = 'global'
+    </update>
+
+    <select id="lastInsertId" resultType="long">
+        SELECT LAST_INSERT_ID()
+    </select>
+
+</mapper>

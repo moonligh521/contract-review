@@ -11,6 +11,8 @@ out/
 *.log
 logs/
 config/application-local.yml
+**/application-local.yml
+!**/application-local.yml.example
 .env
 .env.*
 !.env.example

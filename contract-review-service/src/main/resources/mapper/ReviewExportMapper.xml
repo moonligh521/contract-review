@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.ReviewExportMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.ReviewExportEntity">
+        <id property="id" column="id"/>
+        <result property="reviewId" column="review_id"/>
+        <result property="exportType" column="export_type"/>
+        <result property="contentSha256" column="content_sha256"/>
+        <result property="contentJson" column="content_json"/>
+        <result property="contentText" column="content_text"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT id, review_id, export_type, content_sha256, content_json, content_text, created_at
+        FROM review_export
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO review_export (id, review_id, export_type, content_sha256, content_json, content_text, created_at)
+        VALUES (#{id}, #{reviewId}, #{exportType}, #{contentSha256}, #{contentJson}, #{contentText}, #{createdAt})
+    </insert>
+
+</mapper>

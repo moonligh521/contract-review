@@ -6,13 +6,15 @@
 
 ## 概述
 
-模型负责定位条款并抽出实体，规则负责风险分级和红线判定。审查分成三个独立接口：规则判定、条款修订、签核。每一步记录执行阶段、引用的产物和内容哈希，方便事后核对有没有被改过。
+第一期由代码切分条款并优先抽取确定性实体，模型只对候选条款做受约束的语义判断；规则负责风险分级和红线判定。审查分成三个独立阶段：规则判定、条款修订、签核。每一步记录执行阶段、引用的产物和内容哈希，方便事后核对有没有被改过。
 
 规则使用仓库自带的示例集，可以整份替换。真实客户合同不进入仓库。
 
+背景、GitHub 参考项目各自借鉴什么、以及因此定下的方案，写在 [合同审查最终方案](docs/合同审查最终方案.md)。模块、字段和判定规则见 [合同审查系统设计](docs/合同审查系统设计.md)，HTTP 请求响应、错误码和 OpenAPI 见 [合同审查接口设计](docs/合同审查接口设计.md)，数字枚举、自增主键、表结构和索引见 [合同审查数据字典与数据库设计](docs/合同审查数据字典与数据库设计.md)。调研当日的对照留在 [企业级合同审查：同类项目调研与方案](docs/企业级合同审查-同类项目调研与方案.md)。
+
 ## 状态
 
-当前提交的是仓库骨架和社区文件。包名、目录和文档已经按开源仓库放好，业务代码和构建文件尚未写入。下面的功能范围是这个仓库要完成的事，还不是已经可运行的能力。
+接口第一轮已落地：25 个固定路径 HTTP 接口、TXT/DOCX 解析、确定性示例规则、修订/签核/导出，以及规则包和法条快照治理。单元测试使用内存存储；非 `test` 配置走 MyBatis + MySQL，启动时建表并写入 `example-sale` 规则包。
 
 ## 功能范围
 
@@ -23,25 +25,28 @@
 
 ## 技术选择
 
-五个仓库使用同一套运行时，模型接入使用 Spring AI。
+与挂号助手完全同一套运行时与依赖版本。模型接入走 `platform-model`，不单独引入 Spring AI。
 
 - JDK 21
 - Spring Boot 4.1.1
-- Spring AI 2.0.1
+- moonligh-platform 1.0.0（platform-common / security / redis / mq / observability / model / job）
+- MyBatis Spring Boot Starter 4.0.1
 - MySQL 8.0.46
-- Redis 8.2.10
-- RocketMQ 5.5.1，Java 客户端使用 rocketmq-spring 2.3.6
+- Redis 8.2.10 + Redisson 4.3.0
+- RocketMQ 5.5.1，Java 客户端 rocketmq-spring 2.3.6
+- XXL-JOB 3.4.2
+- Resilience4j 2.3.0
 
-在本仓库中，Spring AI 负责定位条款和抽取实体，规则引擎负责分级和红线。MySQL 保存执行阶段、引用产物和内容哈希。三个阶段通过独立接口衔接。
+确定性解析器负责第一期实体抽取，规则引擎负责分级和红线；模型调用只出现在 `StructuredModel` 适配器，底层经 `platform-model`。MySQL 保存执行阶段、引用产物和内容哈希。三个阶段通过独立接口衔接。
 
-源码目录按 Maven 标准布局预留。构建文件会和第一批可运行代码一起提交。
+统一返回、错误码、Trace、Bearer 鉴权、Redis 和 RocketMQ 适配沿用同系列仓库的 `moonligh-platform`。公共接口使用 `/api/contract-review` 前缀和固定资源路径，不使用资源 id 路径参数。资源 ID 为 `int64`；业务枚举只传数字编码。
 
 ## 目录
 
 ```text
-src/main/java/com/moonligh/contract/
-src/main/resources/
-src/test/java/com/moonligh/contract/
+contract-review-api/          # DTO 与数字枚举
+contract-review-service/     # 启动入口、Entity、Mapper、SchemaMapper
+docs/                        # 方案、接口、数据字典与 OpenAPI
 ```
 
 Java 包名是 `com.moonligh.contract`。
@@ -52,12 +57,13 @@ Java 包名是 `com.moonligh.contract`。
 
 ## 路线图
 
-- [ ] 定位条款并抽取主体、期限、金额等实体
-- [ ] 按示例规则完成高、中、低分级和红线判定
-- [ ] 把规则判定、条款修订、签核拆成三个接口
-- [ ] 记录执行阶段、引用产物和内容哈希
-- [ ] 补齐构建文件、启动入口和示例
-- [ ] 为核心路径补测试
+- [x] 定位条款并抽取主体、期限、金额等实体
+- [x] 按示例规则完成高、中、低分级和红线判定
+- [x] 把规则判定、条款修订、签核拆成三个接口
+- [x] 记录执行阶段、引用产物和内容哈希
+- [x] 补齐构建文件、启动入口和示例
+- [x] 为核心路径补测试
+- [ ] 审查流水线改为独立作业推进（当前创建审查后进程内同步判定）
 
 ## 声明
 
