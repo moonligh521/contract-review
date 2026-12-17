@@ -45,7 +45,8 @@ moonligh:
 
 consult:
   auth:
-    # jwt-secret 只写 application-local.yml
+    # jwt-secret 只写 application-local.yml，不在本文件出现。
+    require-bearer: true
     jwt-ttl-hours: 168
     open-paths:
       - /actuator/health
@@ -75,6 +76,9 @@ management:
       application: ${spring.application.name}
 
 contract:
+  application-build: ""
+  data-key: ""
+  retention-days: 0
   observability:
     enabled: true
     capture-payloads: false

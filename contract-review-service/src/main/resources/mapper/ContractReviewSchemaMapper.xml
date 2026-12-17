@@ -492,4 +492,15 @@
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='显式主键分配'
     </update>
 
+    <update id="ensureAuditRead">
+        CREATE TABLE IF NOT EXISTS audit_read (
+  id BIGINT NOT NULL COMMENT '主键',
+  account_id VARCHAR(64) NOT NULL COMMENT '账号',
+  request_path VARCHAR(255) NOT NULL COMMENT '路径',
+  queried_at DATETIME(3) NOT NULL COMMENT '查询时间',
+  PRIMARY KEY (id),
+  KEY idx_audit_read_account (account_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='审计查询留痕'
+    </update>
+
 </mapper>

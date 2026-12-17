@@ -4,6 +4,8 @@ import com.moonligh.contract.persistence.entity.ReviewEntity;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDateTime;
+
 /**
  * 审查 Mapper。
  */
@@ -29,4 +31,13 @@ public interface ReviewMapper {
     int update(ReviewEntity entity);
 
     java.util.List<ReviewEntity> findAll();
+
+    /**
+     * 给这份文档的审查记下保留期满。不删除审查行。
+     *
+     * @param documentId 文档主键
+     * @param now 更新时间
+     * @return 影响行数
+     */
+    int markRetentionExpired(@Param("documentId") Long documentId, @Param("now") LocalDateTime now);
 }

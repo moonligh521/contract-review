@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.moonligh.contract.persistence.mapper.AuditReadMapper">
+
+    <resultMap id="BaseResultMap" type="com.moonligh.contract.persistence.entity.AuditReadEntity">
+        <id property="id" column="id"/>
+        <result property="accountId" column="account_id"/>
+        <result property="path" column="request_path"/>
+        <result property="queriedAt" column="queried_at"/>
+    </resultMap>
+
+    <insert id="insert">
+        INSERT INTO audit_read (id, account_id, request_path, queried_at)
+        VALUES (#{id}, #{accountId}, #{path}, #{queriedAt})
+    </insert>
+
+    <select id="findRecent" resultMap="BaseResultMap">
+        SELECT id, account_id, request_path, queried_at
+        FROM audit_read
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

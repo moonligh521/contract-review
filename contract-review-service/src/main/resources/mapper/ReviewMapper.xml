@@ -50,4 +50,12 @@
         WHERE id = #{id}
     </update>
 
+    <update id="markRetentionExpired">
+        UPDATE review
+        SET failure_code = 'RETENTION_EXPIRED',
+            failure_message = '保留期满',
+            updated_at = #{now}
+        WHERE document_id = #{documentId}
+    </update>
+
 </mapper>

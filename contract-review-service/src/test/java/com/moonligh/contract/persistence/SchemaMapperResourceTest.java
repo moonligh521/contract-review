@@ -22,8 +22,9 @@ class SchemaMapperResourceTest {
             assertTrue(xml.contains("CREATE TABLE IF NOT EXISTS review_job"));
             assertTrue(xml.contains("CREATE TABLE IF NOT EXISTS idempotency_record"));
             assertTrue(xml.contains("CREATE TABLE IF NOT EXISTS id_alloc"));
+            assertTrue(xml.contains("CREATE TABLE IF NOT EXISTS audit_read"));
             int count = xml.split("CREATE TABLE IF NOT EXISTS ").length - 1;
-            assertTrue(count == 25, "expected 25 tables but was " + count);
+            assertTrue(count == 26, "expected 26 tables but was " + count);
         }
     }
 }

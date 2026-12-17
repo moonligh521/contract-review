@@ -24,6 +24,7 @@ import com.moonligh.contract.api.playbook.CheckDefinitionDto;
 import com.moonligh.contract.api.playbook.PlaybookDetail;
 import com.moonligh.contract.api.revision.RevisionItem;
 import com.moonligh.contract.api.revision.RevisionTargetDto;
+import com.moonligh.contract.api.review.EvidenceDto;
 import com.moonligh.contract.api.review.CheckSummary;
 import com.moonligh.contract.api.review.CoverageFilter;
 import com.moonligh.contract.api.review.CoverageItem;
@@ -42,6 +43,7 @@ import com.moonligh.contract.persistence.entity.DocumentEntity;
 import com.moonligh.contract.persistence.entity.EntityCellEntity;
 import com.moonligh.contract.persistence.entity.ExecutionSnapshotEntity;
 import com.moonligh.contract.persistence.entity.FindingEntity;
+import com.moonligh.contract.persistence.entity.FindingEvidenceEntity;
 import com.moonligh.contract.persistence.entity.LegalBasisReviewRecordEntity;
 import com.moonligh.contract.persistence.entity.LegalBasisSnapshotEntity;
 import com.moonligh.contract.persistence.entity.MatterEntity;
@@ -58,6 +60,7 @@ import com.moonligh.contract.persistence.mapper.ClauseMapper;
 import com.moonligh.contract.persistence.mapper.DocumentMapper;
 import com.moonligh.contract.persistence.mapper.MapperCellMapper;
 import com.moonligh.contract.persistence.mapper.ExecutionSnapshotMapper;
+import com.moonligh.contract.persistence.mapper.FindingEvidenceMapper;
 import com.moonligh.contract.persistence.mapper.FindingMapper;
 import com.moonligh.contract.persistence.mapper.IdAllocMapper;
 import com.moonligh.contract.persistence.mapper.LegalBasisReviewRecordMapper;
@@ -74,6 +77,7 @@ import com.moonligh.contract.persistence.mapper.ReviewStepMapper;
 import com.moonligh.contract.persistence.mapper.RevisionMapper;
 import com.moonligh.contract.persistence.mapper.SignoffMapper;
 import com.moonligh.contract.persistence.mapper.SourceAnchorMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -107,6 +111,8 @@ public class MybatisContractStore implements ContractRepository {
     private final CheckExecutionMapper checkExecutionMapper;
     private final CheckCoverageMapper checkCoverageMapper;
     private final FindingMapper findingMapper;
+    /** 发现引用。 */
+    private final FindingEvidenceMapper findingEvidenceMapper;
     private final RevisionMapper revisionMapper;
     private final RevisionFlagMapper revisionFlagMapper;
     private final SignoffMapper signoffMapper;
@@ -117,6 +123,8 @@ public class MybatisContractStore implements ContractRepository {
     private final ReviewStepMapper reviewStepMapper;
     private final ReviewJobMapper reviewJobMapper;
     private final ObjectMapper mapper;
+    /** 原文和规范文本的加解密。 */
+    private final DocumentBodyCipher cipher;
 
     public MybatisContractStore(IdAllocMapper idAllocMapper,
                                 MatterMapper matterMapper,
@@ -129,6 +137,7 @@ public class MybatisContractStore implements ContractRepository {
                                 CheckExecutionMapper checkExecutionMapper,
                                 CheckCoverageMapper checkCoverageMapper,
                                 FindingMapper findingMapper,
+                                FindingEvidenceMapper findingEvidenceMapper,
                                 RevisionMapper revisionMapper,
                                 RevisionFlagMapper revisionFlagMapper,
                                 SignoffMapper signoffMapper,
@@ -138,7 +147,8 @@ public class MybatisContractStore implements ContractRepository {
                                 MapperCellMapper cellMapper,
                                 ReviewStepMapper reviewStepMapper,
                                 ReviewJobMapper reviewJobMapper,
-                                ObjectMapper mapper) {
+                                ObjectMapper mapper,
+                                @Value("${contract.data-key:}") String dataKey) {
         this.idAllocMapper = idAllocMapper;
         this.matterMapper = matterMapper;
         this.documentMapper = documentMapper;
@@ -150,6 +160,7 @@ public class MybatisContractStore implements ContractRepository {
         this.checkExecutionMapper = checkExecutionMapper;
         this.checkCoverageMapper = checkCoverageMapper;
         this.findingMapper = findingMapper;
+        this.findingEvidenceMapper = findingEvidenceMapper;
         this.revisionMapper = revisionMapper;
         this.revisionFlagMapper = revisionFlagMapper;
         this.signoffMapper = signoffMapper;
@@ -160,6 +171,7 @@ public class MybatisContractStore implements ContractRepository {
         this.reviewStepMapper = reviewStepMapper;
         this.reviewJobMapper = reviewJobMapper;
         this.mapper = mapper;
+        this.cipher = new DocumentBodyCipher(dataKey);
     }
 
     @Override
@@ -261,13 +273,12 @@ public class MybatisContractStore implements ContractRepository {
         detail.setSourceAnchors(new ArrayList<>(anchors));
         detail.setUpdatedAt(toInstant(entity.getUpdatedAt()));
         return new StoredDocument(upload, detail, new byte[0],
-                entity.getCanonicalText() == null ? "" : entity.getCanonicalText(), clauseIds);
+                cipher.openText(entity.getCanonicalText()), clauseIds);
     }
 
     @Override
     public byte[] findOriginalBytes(long documentId) {
-        byte[] bytes = documentMapper.findOriginalBytes(documentId);
-        return bytes == null ? new byte[0] : bytes;
+        return cipher.openBytes(documentMapper.findOriginalBytes(documentId));
     }
 
     /** 写入文档行。 */
@@ -284,8 +295,8 @@ public class MybatisContractStore implements ContractRepository {
         /** 文件哈希取原始字节，不抄内容哈希。 */
         entity.setFileSha256(Digests.sha256Hex(document.originalBytes()));
         entity.setContentSha256(detail.getContentSha256() == null ? entity.getFileSha256() : detail.getContentSha256());
-        entity.setCanonicalText(document.canonicalText());
-        entity.setOriginalBytes(document.originalBytes());
+        entity.setCanonicalText(cipher.sealText(document.canonicalText()));
+        entity.setOriginalBytes(cipher.sealBytes(document.originalBytes()));
         entity.setParseStatus(upload.getParseStatus());
         entity.setSegmentMode(detail.getSegmentMode());
         entity.setCreatedAt(toLocal(upload.getCreatedAt()));
@@ -342,12 +353,13 @@ public class MybatisContractStore implements ContractRepository {
         }
         String text = entity.getHeading() == null ? "" : entity.getHeading();
         DocumentEntity document = documentMapper.findById(entity.getDocumentId());
-        if (document != null && document.getCanonicalText() != null
+        String canonical = document == null ? "" : cipher.openText(document.getCanonicalText());
+        if (document != null
                 && entity.getCharStart() != null && entity.getCharEnd() != null
                 && entity.getCharStart() >= 0
-                && entity.getCharEnd() <= document.getCanonicalText().length()
+                && entity.getCharEnd() <= canonical.length()
                 && entity.getCharStart() <= entity.getCharEnd()) {
-            text = document.getCanonicalText().substring(entity.getCharStart(), entity.getCharEnd());
+            text = canonical.substring(entity.getCharStart(), entity.getCharEnd());
         }
         return new Clause(entity.getId(), entity.getDocumentId(), entity.getClauseCode(),
                 text, entity.getCharStart(), entity.getCharEnd());
@@ -714,8 +726,33 @@ public class MybatisContractStore implements ContractRepository {
             item.setClauseId(row.getClauseId());
             item.setClauseCode(row.getClauseCode());
             item.setAbsenceCoverageCheckExecutionId(row.getAbsenceCoverageCheckExecutionId());
+            attachEvidences(item);
             return item;
         }).toList();
+    }
+
+    /** 读回这条发现的引用。第一条同时放回 evidence。 */
+    private void attachEvidences(FindingItem item) {
+        // 没有主键时没有可查的引用。
+        if (item.getFindingId() == null) {
+            return;
+        }
+        List<FindingEvidenceEntity> rows = findingEvidenceMapper.findByFindingId(item.getFindingId());
+        // 没有引用行就保持空。
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
+        List<EvidenceDto> quotes = new ArrayList<>();
+        // 按库里的顺序还原引用。
+        for (FindingEvidenceEntity row : rows) {
+            EvidenceDto evidence = new EvidenceDto();
+            evidence.setQuote(row.getQuote() == null ? "" : row.getQuote());
+            evidence.setCharStart(row.getCharStart() == null ? 0 : row.getCharStart());
+            evidence.setCharEnd(row.getCharEnd() == null ? 0 : row.getCharEnd());
+            quotes.add(evidence);
+        }
+        item.setEvidences(quotes);
+        item.setEvidence(quotes.getFirst());
     }
 
     @Override
@@ -738,6 +775,38 @@ public class MybatisContractStore implements ContractRepository {
         entity.setDedupKey(FindingDedup.key(finding));
         entity.setCreatedAt(LocalDateTime.now(ZONE));
         findingMapper.insert(entity);
+        insertEvidences(finding);
+    }
+
+    /** 按顺序写入引用。没有引用时不插入。 */
+    private void insertEvidences(FindingItem finding) {
+        List<EvidenceDto> quotes = quotesOf(finding);
+        int order = 0;
+        // 每条引用一行，顺序与传入列表一致。
+        for (EvidenceDto quote : quotes) {
+            FindingEvidenceEntity row = new FindingEvidenceEntity();
+            row.setFindingId(finding.getFindingId());
+            row.setQuote(quote.getQuote() == null ? "" : quote.getQuote());
+            row.setCharStart(quote.getCharStart() == null ? 0 : quote.getCharStart());
+            row.setCharEnd(quote.getCharEnd() == null ? 0 : quote.getCharEnd());
+            row.setSortOrder(order);
+            row.setCreatedAt(LocalDateTime.now(ZONE));
+            findingEvidenceMapper.insert(row);
+            order++;
+        }
+    }
+
+    /** 多条引用优先。只有单条 evidence 时也写入。 */
+    private static List<EvidenceDto> quotesOf(FindingItem finding) {
+        // 跨文档发现已经放在 evidences。
+        if (finding.getEvidences() != null && !finding.getEvidences().isEmpty()) {
+            return finding.getEvidences();
+        }
+        // 普通发现只填了 evidence。
+        if (finding.getEvidence() != null) {
+            return List.of(finding.getEvidence());
+        }
+        return List.of();
     }
 
     @Override

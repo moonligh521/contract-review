@@ -28,6 +28,8 @@ public class ReviewJobPublisher {
 
     private final ContractRepository store;
     private final StageSender sender;
+    /** 到期清空。测试构造不传。 */
+    private final DocumentRetention retention;
     private Consumer<ContractRepository.ReviewJob> handler = job -> {
     };
 
@@ -36,9 +38,11 @@ public class ReviewJobPublisher {
      *
      * @param store 存储
      * @param senders 平台消息发送器，没有时为空
+     * @param retention 到期清空。天数为 0 时不删除
      */
-    public ReviewJobPublisher(ContractRepository store, ObjectProvider<ConsultMqSender> senders) {
-        this(store, adapt(senders.getIfAvailable()));
+    public ReviewJobPublisher(ContractRepository store, ObjectProvider<ConsultMqSender> senders,
+                              DocumentRetention retention) {
+        this(store, adapt(senders.getIfAvailable()), retention);
     }
 
     /**
@@ -48,8 +52,13 @@ public class ReviewJobPublisher {
      * @param sender 发送器，可空
      */
     ReviewJobPublisher(ContractRepository store, StageSender sender) {
+        this(store, sender, null);
+    }
+
+    private ReviewJobPublisher(ContractRepository store, StageSender sender, DocumentRetention retention) {
         this.store = store;
         this.sender = sender;
+        this.retention = retention;
     }
 
     /** 平台发送器转成阶段发送。没有平台发送器时为空。 */
@@ -78,6 +87,10 @@ public class ReviewJobPublisher {
     /** 扫描到点的待投递任务。没有队列时不扫描。 */
     @Scheduled(fixedDelay = 1000)
     public void publishDue() {
+        // 没有队列时也清到期正文。领取逻辑仍只在有队列时跑。
+        if (retention != null) {
+            retention.purge(LocalDateTime.now(ZONE));
+        }
         if (sender == null) {
             return;
         }

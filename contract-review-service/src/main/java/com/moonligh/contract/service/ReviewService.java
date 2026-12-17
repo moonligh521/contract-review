@@ -18,6 +18,7 @@ import com.moonligh.contract.api.signoff.CreateSignOffRequest;
 import com.moonligh.contract.api.signoff.SignOffResult;
 import com.moonligh.contract.store.ContractRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -36,9 +37,17 @@ public class ReviewService {
     private final ReviewJobPublisher publisher;
     private final boolean inline;
     private final WordingSource wording;
+    /** 构建号。空字符串保持为空。 */
+    private final String applicationBuild;
 
     public ReviewService(ContractRepository store, PlaybookService playbooks, ObjectMapper mapper) {
-        this(store, playbooks, mapper, ExampleQuestionVerifier::verify, new ReviewJobPublisher(store, (ReviewJobPublisher.StageSender) null));
+        this(store, playbooks, mapper, "phase1");
+    }
+
+    /** 测试指定构建号。传入空字符串时快照保持空。 */
+    ReviewService(ContractRepository store, PlaybookService playbooks, ObjectMapper mapper, String applicationBuild) {
+        this(store, playbooks, mapper, ExampleQuestionVerifier::verify,
+                new ReviewJobPublisher(store, (ReviewJobPublisher.StageSender) null), null, applicationBuild);
     }
 
     /**
@@ -50,32 +59,29 @@ public class ReviewService {
      * @param mapper 序列化
      * @param publisher 投递程序
      * @param verifier 模型核验。DeepSeek 失败后再试一次，仍失败改走通义
+     * @param applicationBuild 构建号。空着就写入空字符串
      */
     @Autowired
     public ReviewService(ContractRepository store, PlaybookService playbooks, ObjectMapper mapper,
-                         ReviewJobPublisher publisher, ClauseVerifier verifier) {
-        this(store, playbooks, mapper, verifier, publisher);
+                         ReviewJobPublisher publisher, ClauseVerifier verifier,
+                         @Value("${contract.application-build:}") String applicationBuild) {
+        this(store, playbooks, mapper, verifier, publisher, null, applicationBuild);
     }
 
     /** 用指定核验器判定。示例测试传入本地核验。 */
     ReviewService(ContractRepository store, PlaybookService playbooks, ObjectMapper mapper, ClauseVerifier verifier) {
-        this(store, playbooks, mapper, verifier, new ReviewJobPublisher(store, (ReviewJobPublisher.StageSender) null));
-    }
-
-    /** 接上投递程序，并在进程内路径执行阶段。 */
-    private ReviewService(ContractRepository store, PlaybookService playbooks, ObjectMapper mapper,
-                          ClauseVerifier verifier, ReviewJobPublisher publisher) {
-        this(store, playbooks, mapper, verifier, publisher, null);
+        this(store, playbooks, mapper, verifier, new ReviewJobPublisher(store, (ReviewJobPublisher.StageSender) null), null, "phase1");
     }
 
     /** 测试注入录好的措辞改写。生产构造不传，修订保持模板。 */
     ReviewService(ContractRepository store, PlaybookService playbooks, ObjectMapper mapper, WordingSource wording) {
         this(store, playbooks, mapper, ExampleQuestionVerifier::verify,
-                new ReviewJobPublisher(store, (ReviewJobPublisher.StageSender) null), wording);
+                new ReviewJobPublisher(store, (ReviewJobPublisher.StageSender) null), wording, "phase1");
     }
 
     private ReviewService(ContractRepository store, PlaybookService playbooks, ObjectMapper mapper,
-                          ClauseVerifier verifier, ReviewJobPublisher publisher, WordingSource wording) {
+                          ClauseVerifier verifier, ReviewJobPublisher publisher, WordingSource wording,
+                          String applicationBuild) {
         this.store = store;
         this.playbooks = playbooks;
         this.mapper = mapper;
@@ -83,6 +89,8 @@ public class ReviewService {
         this.publisher = publisher;
         this.inline = !publisher.usesQueue();
         this.wording = wording;
+        // 空配置保持空，不替换成 phase1。
+        this.applicationBuild = applicationBuild == null ? "" : applicationBuild;
         publisher.bind(this::applyJob);
     }
 
@@ -463,7 +471,7 @@ public class ReviewService {
         }
         boolean judged = new CheckJudge(store, verifier).run(review, document, ordered);
         ExecutionSnapshotDto snapshot = new ExecutionSnapshotDto();
-        snapshot.setApplicationBuild("phase1");
+        snapshot.setApplicationBuild(applicationBuild);
         snapshot.setRuleExecutorVersion("deterministic-1");
         snapshot.setDocxParserVersion("poi-5.4.1");
         snapshot.setSegmenterVersion("heading-1");

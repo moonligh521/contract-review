@@ -18,6 +18,13 @@
         WHERE id = #{id}
     </select>
 
+    <select id="findByFindingId" resultMap="BaseResultMap">
+        SELECT id, finding_id, quote, char_start, char_end, sort_order, created_at
+        FROM finding_evidence
+        WHERE finding_id = #{findingId}
+        ORDER BY sort_order, id
+    </select>
+
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO finding_evidence (finding_id, quote, char_start, char_end, sort_order, created_at)
         VALUES (#{findingId}, #{quote}, #{charStart}, #{charEnd}, #{sortOrder}, #{createdAt})

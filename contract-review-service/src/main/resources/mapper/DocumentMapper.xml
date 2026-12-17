@@ -56,4 +56,23 @@
         WHERE id = #{id}
     </update>
 
+    <select id="findRetentionDue" resultType="long">
+        SELECT id
+        FROM document
+        WHERE created_at &lt; #{cutoff}
+          AND (failure_code IS NULL OR failure_code &lt;&gt; 'RETENTION_EXPIRED')
+        ORDER BY id
+        LIMIT #{limit}
+    </select>
+
+    <update id="clearRetainedBody">
+        UPDATE document
+        SET original_bytes = X'',
+            canonical_text = '',
+            failure_code = 'RETENTION_EXPIRED',
+            failure_message = '保留期满',
+            updated_at = #{now}
+        WHERE id = #{id}
+    </update>
+
 </mapper>

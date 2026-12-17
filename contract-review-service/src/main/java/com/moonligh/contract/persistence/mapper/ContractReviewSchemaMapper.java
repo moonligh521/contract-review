@@ -89,4 +89,7 @@ public interface ContractReviewSchemaMapper {
     /** 确保表 `id_alloc` 存在：显式主键分配。 */
     void ensureIdAlloc();
 
+    /** 确保表 `audit_read` 存在：审计查询留痕。 */
+    void ensureAuditRead();
+
 }

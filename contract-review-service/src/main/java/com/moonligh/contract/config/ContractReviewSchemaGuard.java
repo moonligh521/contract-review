@@ -47,5 +47,6 @@ public class ContractReviewSchemaGuard {
         schema.ensureReviewJob();
         schema.ensureIdempotencyRecord();
         schema.ensureIdAlloc();
+        schema.ensureAuditRead();
     }
 }
