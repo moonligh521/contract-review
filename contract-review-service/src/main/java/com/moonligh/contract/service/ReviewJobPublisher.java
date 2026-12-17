@@ -5,6 +5,7 @@ import com.moonligh.contract.api.enums.ReviewJobStatus;
 import com.moonligh.contract.api.enums.ReviewStage;
 import com.moonligh.contract.store.ContractRepository;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -40,6 +41,7 @@ public class ReviewJobPublisher {
      * @param senders 平台消息发送器，没有时为空
      * @param retention 到期清空。天数为 0 时不删除
      */
+    @Autowired
     public ReviewJobPublisher(ContractRepository store, ObjectProvider<ConsultMqSender> senders,
                               DocumentRetention retention) {
         this(store, adapt(senders.getIfAvailable()), retention);

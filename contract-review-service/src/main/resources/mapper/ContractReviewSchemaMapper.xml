@@ -117,9 +117,17 @@
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='抽取要素单元格'
     </update>
 
+    <select id="countColumn" resultType="int">
+        SELECT COUNT(*)
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = #{tableName}
+          AND COLUMN_NAME = #{columnName}
+    </select>
+
     <update id="ensureEntityCellPartySide">
         ALTER TABLE entity_cell
-            ADD COLUMN IF NOT EXISTS party_side TINYINT NULL COMMENT '主体哪一方：1甲方 2乙方' AFTER clause_id
+            ADD COLUMN party_side TINYINT NULL COMMENT '主体哪一方：1甲方 2乙方' AFTER clause_id
     </update>
 
     <update id="ensurePlaybook">
@@ -345,7 +353,7 @@
 
     <update id="ensureLegalBasisExtraJson">
         ALTER TABLE legal_basis_snapshot
-            ADD COLUMN IF NOT EXISTS extra_json JSON NULL COMMENT '接口扩展字段'
+            ADD COLUMN extra_json JSON NULL COMMENT '接口扩展字段'
     </update>
 
     <update id="ensureLegalBasisReviewRecord">

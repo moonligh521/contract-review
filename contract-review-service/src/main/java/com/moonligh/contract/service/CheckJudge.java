@@ -108,6 +108,9 @@ final class CheckJudge {
                           CheckDefinitionDto check, List<ContractRepository.Clause> clauses,
                           List<ContractRepository.Cell> cells) {
         long executionId = store.nextId();
+        // 覆盖行外键指向这次执行。先落下执行行，MySQL 才接受后面的覆盖。
+        saveSummary(review, check, executionId, CheckStatus.INSUFFICIENT_EVIDENCE, CoverageStatus.INCOMPLETE,
+                clauses.size(), 0, 0);
         // 全文检查先为每条条款记待检查，查完再改成已检查。
         if (check.getCoverageMode() == CoverageMode.FULL_SCAN) {
             for (ContractRepository.Clause clause : clauses) {

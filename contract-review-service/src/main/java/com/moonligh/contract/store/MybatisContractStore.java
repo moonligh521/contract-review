@@ -648,9 +648,12 @@ public class MybatisContractStore implements ContractRepository {
                         }
                     });
         }
-        if (checkExecutionMapper.findById(entity.getId()) == null) {
+        CheckExecutionEntity current = checkExecutionMapper.findById(entity.getId());
+        if (current == null) {
             checkExecutionMapper.insert(entity);
         } else {
+            // 更新时保持原来的顺序，避免先插入再汇总时把序号改掉。
+            entity.setSortOrder(current.getSortOrder());
             checkExecutionMapper.update(entity);
         }
     }

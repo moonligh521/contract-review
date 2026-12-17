@@ -1,6 +1,7 @@
 package com.moonligh.contract.persistence.mapper;
 
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 /**
  * 合同审查库表初始化，风格对齐挂号助手 SchemaMapper。
@@ -26,7 +27,16 @@ public interface ContractReviewSchemaMapper {
     /** 确保表 `entity_cell` 存在：抽取要素单元格。 */
     void ensureEntityCell();
 
-    /** 已有 `entity_cell` 补上主体哪一方。 */
+    /**
+     * 当前库里这张表有没有这一列。
+     *
+     * @param tableName 表名
+     * @param columnName 列名
+     * @return 有则 1，没有则 0
+     */
+    int countColumn(@Param("tableName") String tableName, @Param("columnName") String columnName);
+
+    /** 已有 `entity_cell` 补上主体哪一方。列已经在时不要调用。 */
     void ensureEntityCellPartySide();
 
     /** 确保表 `playbook` 存在：审查规则包。 */
@@ -59,7 +69,7 @@ public interface ContractReviewSchemaMapper {
     /** 确保表 `legal_basis_snapshot` 存在：法条快照。 */
     void ensureLegalBasisSnapshot();
 
-    /** 已有库补 `legal_basis_snapshot.extra_json`。 */
+    /** 已有库补 `legal_basis_snapshot.extra_json`。列已经在时不要调用。 */
     void ensureLegalBasisExtraJson();
 
     /** 确保表 `legal_basis_review_record` 存在：法条复核记录。 */

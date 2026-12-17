@@ -26,7 +26,10 @@ public class ContractReviewSchemaGuard {
         schema.ensureSourceAnchor();
         schema.ensureClause();
         schema.ensureEntityCell();
-        schema.ensureEntityCellPartySide();
+        // 挂号这套 MySQL 不接受 ADD COLUMN IF NOT EXISTS。列已经在建表语句里时跳过。
+        if (schema.countColumn("entity_cell", "party_side") == 0) {
+            schema.ensureEntityCellPartySide();
+        }
         schema.ensurePlaybook();
         schema.ensureReview();
         schema.ensureExecutionSnapshot();
@@ -37,7 +40,9 @@ public class ContractReviewSchemaGuard {
         schema.ensureFinding();
         schema.ensureFindingEvidence();
         schema.ensureLegalBasisSnapshot();
-        schema.ensureLegalBasisExtraJson();
+        if (schema.countColumn("legal_basis_snapshot", "extra_json") == 0) {
+            schema.ensureLegalBasisExtraJson();
+        }
         schema.ensureLegalBasisReviewRecord();
         schema.ensureFindingLegalBasis();
         schema.ensureRevision();
