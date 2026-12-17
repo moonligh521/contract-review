@@ -11,3 +11,9 @@ spring:
 consult:
   auth:
     jwt-secret: replace_me_with_32_byte_secret
+
+model:
+  api-key: replace_me
+  fallback-api-key: replace_me
+  # 地址必须和创建通义密钥的地域一致。国内按量默认如下。
+  fallback-base-url: https://maas.qianwenaiapi.com/compatible-mode/v1

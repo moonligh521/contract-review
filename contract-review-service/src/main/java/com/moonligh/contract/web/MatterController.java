@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.moonligh.consult.framework.Result;
 import com.moonligh.consult.security.AccountIds;
 import com.moonligh.contract.api.matter.CreateMatterRequest;
+import com.moonligh.contract.api.matter.GrantMatterRequest;
 import com.moonligh.contract.api.matter.MatterDetail;
 import com.moonligh.contract.service.MatterService;
 import com.moonligh.contract.service.idempotency.IdempotencyService;
@@ -28,6 +29,17 @@ public class MatterController extends ControllerSupport {
     public Result<MatterDetail> create(@Valid @RequestBody CreateMatterRequest body,
                                        HttpServletRequest request) {
         return idempotent(request, body, () -> matters.create(body, AccountIds.of(request)));
+    }
+
+    /** grant。 */
+
+    @PostMapping("/grants")
+    public Result<MatterDetail> grant(@Valid @RequestBody GrantMatterRequest body,
+                                      HttpServletRequest request) {
+        return idempotent(request, body, () -> {
+            matters.grant(body.getMatterId(), body.getAccountId(), AccountIds.of(request));
+            return matters.get(body.getMatterId(), AccountIds.of(request));
+        });
     }
 
     /** get。 */

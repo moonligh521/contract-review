@@ -64,6 +64,28 @@ paths:
           $ref: '#/components/responses/MatterDetail'
         default:
           $ref: '#/components/responses/ErrorResult'
+  /matters/grants:
+    post:
+      tags:
+      - Matters
+      operationId: grantMatterRead
+      summary: 创建人授予另一账号读取事项
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrantMatterRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/MatterDetail'
+        default:
+          $ref: '#/components/responses/ErrorResult'
   /matters/documents:
     post:
       tags:
@@ -969,7 +991,28 @@ components:
       - 6
       - 7
       - 8
-      description: 1=PARTY_NAME（主体名称）；2=AMOUNT（金额）；3=CURRENCY（币种）；4=DAYS（天数）；5=DATE（日期）；6=PERCENT（比例）；7=LIABILITY_CAP（责任上限）；8=DISPUTE_FORUM（争议解决机构）。
+      - 9
+      - 10
+      description: 1=PARTY_NAME（主体名称）；2=PRICE_AMOUNT（价款，分）；3=PAYMENT_PERIOD_DAYS（付款期限，天）；4=ACCEPTANCE_PERIOD_DAYS（验收异议期限，天）；5=CURE_PERIOD_DAYS（解除前补救期，天）；6=DELAY_DAMAGES_DAILY_PER_10000（日违约金，万分之几）；7=LIABILITY_CAP_BASIS（责任上限计算基础）；8=AMOUNT_IN_FIGURES（小写金额，分）；9=AMOUNT_IN_WORDS（大写金额，分）；10=DISPUTE_FORUM（争议机构）。
+    PartySide:
+      type: integer
+      enum:
+      - 1
+      - 2
+      description: 1=甲方；2=乙方。
+    EntitySource:
+      type: integer
+      enum:
+      - 1
+      - 2
+      description: 1=PARSER（解析器）；2=MODEL（模型）。
+    EntityCellStatus:
+      type: integer
+      enum:
+      - 1
+      - 2
+      - 3
+      description: 1=SINGLE_SOURCE（单来源）；2=CONFIRMED（两边一致）；3=CONFLICT（冲突）。
     ReviewStage:
       type: integer
       enum:
@@ -1140,7 +1183,8 @@ components:
       - 1
       - 2
       - 3
-      description: 1=REVIEW_PACKAGE_JSON 审查包JSON；2=OPINION_MARKDOWN 意见书Markdown；3=REVISION_LIST_JSON 修订清单JSON
+      - 4
+      description: 1=REVIEW_PACKAGE_JSON 审查包JSON；2=OPINION_MARKDOWN 意见书Markdown；3=REVISION_LIST_JSON 修订清单JSON；4=DOCX_REVISION 文稿修订DOCX
     PlaybookStatus:
       type: integer
       enum:
@@ -1279,6 +1323,22 @@ components:
       examples:
       - 5134
       - 5135
+    GrantMatterRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - matterId
+      - accountId
+      properties:
+        matterId:
+          type: integer
+          format: int64
+          description: 事项主键。
+        accountId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: 被授权读取的账号。
     CreateMatterRequest:
       type: object
       additionalProperties: false
@@ -2142,6 +2202,11 @@ components:
           description: 关联法条依据。
           items:
             $ref: '#/components/schemas/LegalBasisReference'
+        evidences:
+          type: array
+          description: 可分别定位的证据。跨文档冲突时每侧一条；没有分侧时省略。
+          items:
+            $ref: '#/components/schemas/Evidence'
     ClauseFinding:
       unevaluatedProperties: false
       allOf:

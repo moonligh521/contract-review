@@ -22,6 +22,33 @@
         WHERE id = #{id}
     </select>
 
+    <select id="findByMessageKey" resultMap="BaseResultMap">
+        SELECT id, review_id, stage, input_sha256, message_key, status, attempt_count, next_attempt_at, last_error, created_at, updated_at
+        FROM review_job
+        WHERE message_key = #{messageKey}
+    </select>
+
+    <update id="updateStatus">
+        UPDATE review_job
+        SET status = #{status}, updated_at = #{updatedAt}
+        WHERE message_key = #{messageKey} AND status = #{expected}
+    </update>
+
+    <select id="findDue" resultMap="BaseResultMap">
+        SELECT id, review_id, stage, input_sha256, message_key, status, attempt_count, next_attempt_at, last_error, created_at, updated_at
+        FROM review_job
+        WHERE status = #{status} AND next_attempt_at &lt;= #{now}
+        ORDER BY id
+        LIMIT #{limit}
+    </select>
+
+    <update id="recordAttempt">
+        UPDATE review_job
+        SET status = #{status}, attempt_count = #{attemptCount}, next_attempt_at = #{nextAttemptAt},
+            last_error = #{lastError}, updated_at = #{updatedAt}
+        WHERE message_key = #{messageKey} AND status = #{expected}
+    </update>
+
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO review_job (review_id, stage, input_sha256, message_key, status, attempt_count, next_attempt_at, last_error, created_at, updated_at)
         VALUES (#{reviewId}, #{stage}, #{inputSha256}, #{messageKey}, #{status}, #{attemptCount}, #{nextAttemptAt}, #{lastError}, #{createdAt}, #{updatedAt})

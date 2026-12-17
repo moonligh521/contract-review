@@ -25,4 +25,12 @@ public interface ReviewStepMapper {
      * @return 影响行数
      */
     int insert(ReviewStepEntity entity);
+
+    /**
+     * 按审查查询阶段记录。
+     *
+     * @param reviewId 审查
+     * @return 阶段记录
+     */
+    java.util.List<ReviewStepEntity> findByReviewId(@Param("reviewId") Long reviewId);
 }

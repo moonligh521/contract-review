@@ -19,6 +19,16 @@
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='审查事项'
     </update>
 
+    <update id="ensureMatterGrant">
+        CREATE TABLE IF NOT EXISTS matter_grant (
+  matter_id BIGINT NOT NULL COMMENT '事项ID',
+  account_id VARCHAR(64) NOT NULL COMMENT '被授权账号',
+  created_by VARCHAR(64) NOT NULL COMMENT '授权人',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '授权时间',
+  PRIMARY KEY (matter_id, account_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='事项读取授权'
+    </update>
+
     <update id="ensureDocument">
         CREATE TABLE IF NOT EXISTS document (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -85,9 +95,10 @@
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   document_id BIGINT NOT NULL COMMENT '文档ID',
   clause_id BIGINT NULL COMMENT '条款主键',
+  party_side TINYINT NULL COMMENT '主体哪一方：1甲方 2乙方',
   entity_type TINYINT NOT NULL COMMENT '要素类型',
-  source TINYINT NOT NULL COMMENT '来源：1规则 2模型 3律师',
-  status TINYINT NOT NULL COMMENT '状态：1候选 2接受 3拒绝 4冲突',
+  source TINYINT NOT NULL COMMENT '来源：1解析器 2模型',
+  status TINYINT NOT NULL COMMENT '状态：1单来源 2两边一致 3冲突',
   value_type TINYINT NOT NULL COMMENT '值类型：1文本 2数值 3日期 4布尔',
   text_value VARCHAR(1000) NULL COMMENT '文本值',
   number_value DECIMAL(24,6) NULL COMMENT '数值',
@@ -104,6 +115,11 @@
   CONSTRAINT fk_entity_cell_document FOREIGN KEY (document_id) REFERENCES document (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_entity_cell_clause FOREIGN KEY (clause_id) REFERENCES clause (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='抽取要素单元格'
+    </update>
+
+    <update id="ensureEntityCellPartySide">
+        ALTER TABLE entity_cell
+            ADD COLUMN IF NOT EXISTS party_side TINYINT NULL COMMENT '主体哪一方：1甲方 2乙方' AFTER clause_id
     </update>
 
     <update id="ensurePlaybook">

@@ -18,6 +18,13 @@
         WHERE id = #{id}
     </select>
 
+    <select id="findByReviewId" resultMap="BaseResultMap">
+        SELECT id, review_id, stage, input_sha256, output_sha256, prompt_sha256, created_at
+        FROM review_step
+        WHERE review_id = #{reviewId}
+        ORDER BY id
+    </select>
+
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO review_step (review_id, stage, input_sha256, output_sha256, prompt_sha256, created_at)
         VALUES (#{reviewId}, #{stage}, #{inputSha256}, #{outputSha256}, #{promptSha256}, #{createdAt})

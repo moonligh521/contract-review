@@ -11,6 +11,9 @@ public interface ContractReviewSchemaMapper {
     /** 确保表 `matter` 存在：审查事项。 */
     void ensureMatter();
 
+    /** 确保表 `matter_grant` 存在：事项读取授权。 */
+    void ensureMatterGrant();
+
     /** 确保表 `document` 存在：合同文档。 */
     void ensureDocument();
 
@@ -22,6 +25,9 @@ public interface ContractReviewSchemaMapper {
 
     /** 确保表 `entity_cell` 存在：抽取要素单元格。 */
     void ensureEntityCell();
+
+    /** 已有 `entity_cell` 补上主体哪一方。 */
+    void ensureEntityCellPartySide();
 
     /** 确保表 `playbook` 存在：审查规则包。 */
     void ensurePlaybook();

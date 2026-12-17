@@ -12,7 +12,9 @@ public enum ReviewJobStatus implements CodeEnum {
     /** 已投递 */
     SENT(2, "已投递"),
     /** 投递失败 */
-    FAILED(3, "投递失败");
+    FAILED(3, "投递失败"),
+    /** 发送中。投递开始后、成功落库前占用，避免另一实例再领。 */
+    SENDING(4, "发送中");
 
     private final int code;
     private final String description;

@@ -12,6 +12,7 @@
         <result property="contentSha256" column="content_sha256"/>
         <result property="canonicalText" column="canonical_text"/>
         <result property="originalBytes" column="original_bytes"/>
+        <result property="originalSize" column="original_size"/>
         <result property="parseStatus" column="parse_status"/>
         <result property="segmentMode" column="segment_mode"/>
         <result property="failureCode" column="failure_code"/>
@@ -21,7 +22,14 @@
     </resultMap>
 
     <select id="findById" resultMap="BaseResultMap">
-        SELECT id, matter_id, role, file_name, media_type, file_sha256, content_sha256, canonical_text, original_bytes, parse_status, segment_mode, failure_code, failure_message, created_at, updated_at
+        SELECT id, matter_id, role, file_name, media_type, file_sha256, content_sha256, canonical_text,
+               OCTET_LENGTH(original_bytes) AS original_size, parse_status, segment_mode, failure_code, failure_message, created_at, updated_at
+        FROM document
+        WHERE id = #{id}
+    </select>
+
+    <select id="findOriginalBytes" resultType="byte[]">
+        SELECT original_bytes
         FROM document
         WHERE id = #{id}
     </select>

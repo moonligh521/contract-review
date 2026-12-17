@@ -7,6 +7,7 @@ import com.moonligh.contract.api.document.DocumentDetail;
 import com.moonligh.contract.api.document.DocumentUpload;
 import com.moonligh.contract.api.document.SourceAnchorDto;
 import com.moonligh.contract.api.enums.CheckStatus;
+import com.moonligh.contract.api.enums.EntityCellStatus;
 import com.moonligh.contract.api.enums.DocumentPart;
 import com.moonligh.contract.api.enums.FindingAction;
 import com.moonligh.contract.api.enums.Gate;
@@ -38,6 +39,7 @@ import com.moonligh.contract.persistence.entity.CheckCoverageEntity;
 import com.moonligh.contract.persistence.entity.CheckExecutionEntity;
 import com.moonligh.contract.persistence.entity.ClauseEntity;
 import com.moonligh.contract.persistence.entity.DocumentEntity;
+import com.moonligh.contract.persistence.entity.EntityCellEntity;
 import com.moonligh.contract.persistence.entity.ExecutionSnapshotEntity;
 import com.moonligh.contract.persistence.entity.FindingEntity;
 import com.moonligh.contract.persistence.entity.LegalBasisReviewRecordEntity;
@@ -54,6 +56,7 @@ import com.moonligh.contract.persistence.mapper.CheckCoverageMapper;
 import com.moonligh.contract.persistence.mapper.CheckExecutionMapper;
 import com.moonligh.contract.persistence.mapper.ClauseMapper;
 import com.moonligh.contract.persistence.mapper.DocumentMapper;
+import com.moonligh.contract.persistence.mapper.MapperCellMapper;
 import com.moonligh.contract.persistence.mapper.ExecutionSnapshotMapper;
 import com.moonligh.contract.persistence.mapper.FindingMapper;
 import com.moonligh.contract.persistence.mapper.IdAllocMapper;
@@ -64,6 +67,10 @@ import com.moonligh.contract.persistence.mapper.PlaybookMapper;
 import com.moonligh.contract.persistence.mapper.ReviewExportMapper;
 import com.moonligh.contract.persistence.mapper.ReviewMapper;
 import com.moonligh.contract.persistence.mapper.RevisionFlagMapper;
+import com.moonligh.contract.persistence.entity.ReviewJobEntity;
+import com.moonligh.contract.persistence.entity.ReviewStepEntity;
+import com.moonligh.contract.persistence.mapper.ReviewJobMapper;
+import com.moonligh.contract.persistence.mapper.ReviewStepMapper;
 import com.moonligh.contract.persistence.mapper.RevisionMapper;
 import com.moonligh.contract.persistence.mapper.SignoffMapper;
 import com.moonligh.contract.persistence.mapper.SourceAnchorMapper;
@@ -106,6 +113,9 @@ public class MybatisContractStore implements ContractRepository {
     private final ReviewExportMapper reviewExportMapper;
     private final LegalBasisSnapshotMapper legalBasisSnapshotMapper;
     private final LegalBasisReviewRecordMapper legalBasisReviewRecordMapper;
+    private final MapperCellMapper cellMapper;
+    private final ReviewStepMapper reviewStepMapper;
+    private final ReviewJobMapper reviewJobMapper;
     private final ObjectMapper mapper;
 
     public MybatisContractStore(IdAllocMapper idAllocMapper,
@@ -125,6 +135,9 @@ public class MybatisContractStore implements ContractRepository {
                                 ReviewExportMapper reviewExportMapper,
                                 LegalBasisSnapshotMapper legalBasisSnapshotMapper,
                                 LegalBasisReviewRecordMapper legalBasisReviewRecordMapper,
+                                MapperCellMapper cellMapper,
+                                ReviewStepMapper reviewStepMapper,
+                                ReviewJobMapper reviewJobMapper,
                                 ObjectMapper mapper) {
         this.idAllocMapper = idAllocMapper;
         this.matterMapper = matterMapper;
@@ -143,6 +156,9 @@ public class MybatisContractStore implements ContractRepository {
         this.reviewExportMapper = reviewExportMapper;
         this.legalBasisSnapshotMapper = legalBasisSnapshotMapper;
         this.legalBasisReviewRecordMapper = legalBasisReviewRecordMapper;
+        this.cellMapper = cellMapper;
+        this.reviewStepMapper = reviewStepMapper;
+        this.reviewJobMapper = reviewJobMapper;
         this.mapper = mapper;
     }
 
@@ -186,6 +202,26 @@ public class MybatisContractStore implements ContractRepository {
     }
 
     @Override
+    public List<Long> findDocumentIds(long matterId) {
+        List<Long> ids = matterMapper.findDocumentIds(matterId);
+        return ids == null ? List.of() : ids;
+    }
+
+    @Override
+    public void saveGrant(long matterId, String accountId, String actorId) {
+        // 已有授权时不再插入第二行。
+        if (isGranted(matterId, accountId)) {
+            return;
+        }
+        matterMapper.insertGrant(matterId, accountId, actorId, LocalDateTime.now(ZONE));
+    }
+
+    @Override
+    public boolean isGranted(long matterId, String accountId) {
+        return matterMapper.countGrant(matterId, accountId) > 0;
+    }
+
+    @Override
     public int countReviews(long matterId) {
         return matterMapper.countReviews(matterId);
     }
@@ -206,7 +242,7 @@ public class MybatisContractStore implements ContractRepository {
         upload.setRole(entity.getRole());
         upload.setFileName(entity.getFileName());
         upload.setMediaType(entity.getMediaType());
-        upload.setSize(entity.getOriginalBytes() == null ? 0L : (long) entity.getOriginalBytes().length);
+        upload.setSize(entity.getOriginalSize() == null ? 0L : entity.getOriginalSize());
         upload.setContentSha256(entity.getContentSha256() == null ? entity.getFileSha256() : entity.getContentSha256());
         upload.setParseStatus(entity.getParseStatus());
         upload.setCreatedAt(toInstant(entity.getCreatedAt()));
@@ -224,11 +260,17 @@ public class MybatisContractStore implements ContractRepository {
                 .filter(SourceAnchorDto::isIncludedInReview).count());
         detail.setSourceAnchors(new ArrayList<>(anchors));
         detail.setUpdatedAt(toInstant(entity.getUpdatedAt()));
-        byte[] bytes = entity.getOriginalBytes() == null ? new byte[0] : entity.getOriginalBytes();
-        return new StoredDocument(upload, detail, bytes,
+        return new StoredDocument(upload, detail, new byte[0],
                 entity.getCanonicalText() == null ? "" : entity.getCanonicalText(), clauseIds);
     }
 
+    @Override
+    public byte[] findOriginalBytes(long documentId) {
+        byte[] bytes = documentMapper.findOriginalBytes(documentId);
+        return bytes == null ? new byte[0] : bytes;
+    }
+
+    /** 写入文档行。 */
     @Override
     public void saveDocument(StoredDocument document) {
         DocumentUpload upload = document.upload();
@@ -239,7 +281,8 @@ public class MybatisContractStore implements ContractRepository {
         entity.setRole(upload.getRole());
         entity.setFileName(blankTo(upload.getFileName(), "document"));
         entity.setMediaType(blankTo(upload.getMediaType(), "application/octet-stream"));
-        entity.setFileSha256(blankTo(upload.getContentSha256(), Digests.sha256Hex(document.originalBytes())));
+        /** 文件哈希取原始字节，不抄内容哈希。 */
+        entity.setFileSha256(Digests.sha256Hex(document.originalBytes()));
         entity.setContentSha256(detail.getContentSha256() == null ? entity.getFileSha256() : detail.getContentSha256());
         entity.setCanonicalText(document.canonicalText());
         entity.setOriginalBytes(document.originalBytes());
@@ -308,6 +351,149 @@ public class MybatisContractStore implements ContractRepository {
         }
         return new Clause(entity.getId(), entity.getDocumentId(), entity.getClauseCode(),
                 text, entity.getCharStart(), entity.getCharEnd());
+    }
+
+    /** 写入一条要素单元格。 */
+    @Override
+    public void saveCell(Cell cell) {
+        EntityCellEntity entity = new EntityCellEntity();
+        entity.setId(cell.id());
+        entity.setDocumentId(cell.documentId());
+        entity.setClauseId(cell.clauseId());
+        entity.setPartySide(cell.partySide());
+        entity.setEntityType(cell.entityType());
+        entity.setSource(cell.source());
+        entity.setStatus(cell.status());
+        entity.setValueType(cell.valueType());
+        entity.setTextValue(cell.textValue());
+        entity.setNumberValue(cell.numberValue());
+        entity.setLiabilityCapBasis(cell.liabilityCapBasis());
+        entity.setRawText(cell.rawText());
+        entity.setCharStart(cell.charStart());
+        entity.setCharEnd(cell.charEnd());
+        LocalDateTime now = LocalDateTime.now(ZONE);
+        entity.setCreatedAt(now);
+        entity.setUpdatedAt(now);
+        cellMapper.insert(entity);
+    }
+
+    /** 按文档读出单元格。没有则返回空列表。 */
+    @Override
+    public List<Cell> findCells(long documentId) {
+        List<EntityCellEntity> rows = cellMapper.findByDocumentId(documentId);
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<Cell> cells = new ArrayList<>();
+        for (EntityCellEntity entity : rows) {
+            cells.add(toCell(entity));
+        }
+        return cells;
+    }
+
+    /** 更新单元格状态。 */
+    @Override
+    public void updateCellStatus(long cellId, EntityCellStatus status) {
+        cellMapper.updateStatus(cellId, status, LocalDateTime.now(ZONE));
+    }
+
+    /** 写入一条阶段哈希。 */
+    @Override
+    public void saveReviewStep(ReviewStep step) {
+        ReviewStepEntity entity = new ReviewStepEntity();
+        entity.setId(step.id());
+        entity.setReviewId(step.reviewId());
+        entity.setStage(step.stage());
+        entity.setInputSha256(step.inputSha256());
+        entity.setOutputSha256(step.outputSha256());
+        entity.setCreatedAt(LocalDateTime.now(ZONE));
+        reviewStepMapper.insert(entity);
+    }
+
+    /** 按审查读取阶段哈希。 */
+    @Override
+    public List<ReviewStep> findReviewSteps(long reviewId) {
+        List<ReviewStepEntity> rows = reviewStepMapper.findByReviewId(reviewId);
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<ReviewStep> steps = new ArrayList<>();
+        for (ReviewStepEntity row : rows) {
+            steps.add(new ReviewStep(row.getId(), row.getReviewId(), row.getStage(),
+                    row.getInputSha256(), row.getOutputSha256()));
+        }
+        return steps;
+    }
+
+    /** 写入一条投递记录。 */
+    @Override
+    public void saveReviewJob(ReviewJob job) {
+        ReviewJobEntity entity = new ReviewJobEntity();
+        entity.setId(job.id());
+        entity.setReviewId(job.reviewId());
+        entity.setStage(job.stage());
+        entity.setInputSha256(job.inputSha256());
+        entity.setMessageKey(job.messageKey());
+        entity.setStatus(job.status());
+        entity.setAttemptCount(job.attemptCount());
+        entity.setNextAttemptAt(job.nextAttemptAt() == null ? LocalDateTime.now(ZONE) : job.nextAttemptAt());
+        entity.setLastError(job.lastError());
+        entity.setCreatedAt(LocalDateTime.now(ZONE));
+        entity.setUpdatedAt(entity.getCreatedAt());
+        reviewJobMapper.insert(entity);
+    }
+
+    /** 按幂等键读取投递记录。 */
+    @Override
+    public ReviewJob findReviewJob(String messageKey) {
+        ReviewJobEntity row = reviewJobMapper.findByMessageKey(messageKey);
+        if (row == null) {
+            return null;
+        }
+        return toJob(row);
+    }
+
+    /** 到点的待投递任务。 */
+    @Override
+    public List<ReviewJob> findDueReviewJobs(LocalDateTime now, int limit) {
+        return reviewJobMapper.findDue(com.moonligh.contract.api.enums.ReviewJobStatus.PENDING, now, limit)
+                .stream().map(MybatisContractStore::toJob).toList();
+    }
+
+    /** 记下一次投递尝试。 */
+    @Override
+    public boolean recordReviewJobAttempt(String messageKey, com.moonligh.contract.api.enums.ReviewJobStatus expected,
+                                          com.moonligh.contract.api.enums.ReviewJobStatus status,
+                                          int attemptCount, LocalDateTime nextAttemptAt, String lastError) {
+        return reviewJobMapper.recordAttempt(messageKey, expected, status, attemptCount, nextAttemptAt,
+                lastError, LocalDateTime.now(ZONE)) == 1;
+    }
+
+    /** 表行转成投递记录。 */
+    private static ReviewJob toJob(com.moonligh.contract.persistence.entity.ReviewJobEntity row) {
+        return new ReviewJob(row.getId(), row.getReviewId(), row.getStage(), row.getInputSha256(),
+                row.getMessageKey(), row.getStatus(),
+                row.getAttemptCount() == null ? 0 : row.getAttemptCount(),
+                row.getNextAttemptAt(), row.getLastError());
+    }
+
+    /** 更新投递状态。 */
+    @Override
+    public boolean updateReviewJobStatus(String messageKey,
+                                         com.moonligh.contract.api.enums.ReviewJobStatus expected,
+                                         com.moonligh.contract.api.enums.ReviewJobStatus status) {
+        return reviewJobMapper.updateStatus(messageKey, expected, status, LocalDateTime.now(ZONE)) == 1;
+    }
+
+    /** 把表行转成单元格。空文本按空串。 */
+    private static Cell toCell(EntityCellEntity entity) {
+        int start = entity.getCharStart() == null ? 0 : entity.getCharStart();
+        int end = entity.getCharEnd() == null ? start : entity.getCharEnd();
+        return new Cell(entity.getId(), entity.getDocumentId(),
+                entity.getClauseId() == null ? 0L : entity.getClauseId(),
+                entity.getEntityType(), entity.getSource(), entity.getStatus(), entity.getValueType(),
+                entity.getTextValue(), entity.getNumberValue(), entity.getLiabilityCapBasis(),
+                entity.getPartySide(), entity.getRawText() == null ? "" : entity.getRawText(), start, end);
     }
 
     @Override
@@ -487,6 +673,15 @@ public class MybatisContractStore implements ContractRepository {
 
     @Override
     public void saveCoverage(long reviewId, CoverageItem coverage) {
+        CheckCoverageEntity existing = checkCoverageMapper.findByExecutionAndClause(
+                coverage.getCheckExecutionId(), coverage.getClauseId());
+        // 已有待检查行时只改状态和关系。
+        if (existing != null) {
+            existing.setExecutionStatus(coverage.getExecutionStatus());
+            existing.setModelRelation(coverage.getModelRelation());
+            checkCoverageMapper.updateStatus(existing);
+            return;
+        }
         CheckCoverageEntity entity = new CheckCoverageEntity();
         entity.setId(nextId());
         entity.setCheckExecutionId(coverage.getCheckExecutionId());
@@ -540,8 +735,7 @@ public class MybatisContractStore implements ContractRepository {
         entity.setClauseId(finding.getClauseId());
         entity.setAbsenceCoverageCheckExecutionId(finding.getAbsenceCoverageCheckExecutionId());
         entity.setSummary(blankTo(finding.getCheckCode(), "finding"));
-        entity.setDedupKey(Digests.sha256Hex(reviewId + ":" + finding.getCheckCode() + ":"
-                + finding.getClauseId()));
+        entity.setDedupKey(FindingDedup.key(finding));
         entity.setCreatedAt(LocalDateTime.now(ZONE));
         findingMapper.insert(entity);
     }
@@ -734,7 +928,7 @@ public class MybatisContractStore implements ContractRepository {
         PlaybookReference playbook = review.getPlaybook();
         entity.setPlaybookContentSha256(playbook == null || playbook.getContentSha256() == null
                 ? Digests.sha256Hex("") : playbook.getContentSha256());
-        entity.setCheckDefinitionSha256(Digests.sha256Hex(review.getReviewId() + ":checks"));
+        entity.setCheckDefinitionSha256(blankTo(snapshot.getCheckDefinitionSha256(), Digests.sha256Hex("")));
         entity.setRuleEngineVersion(blankTo(snapshot.getRuleExecutorVersion(), "-"));
         entity.setAppBuildVersion(blankTo(snapshot.getApplicationBuild(), "-"));
         entity.setGitCommit(snapshot.getModelId());
@@ -832,6 +1026,7 @@ public class MybatisContractStore implements ContractRepository {
             dto.setSegmenterVersion(snapshot.getSegmenterVersion());
             dto.setOutputSchemaVersion(snapshot.getOutputSchemaVersion());
             dto.setModelId(snapshot.getGitCommit());
+            dto.setCheckDefinitionSha256(snapshot.getCheckDefinitionSha256());
             detail.setExecutionSnapshot(dto);
         }
         List<FindingItem> findings = findFindings(entity.getId());

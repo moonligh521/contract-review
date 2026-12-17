@@ -30,6 +30,19 @@
         SELECT COUNT(*) FROM document WHERE matter_id = #{matterId}
     </select>
 
+    <select id="findDocumentIds" resultType="long">
+        SELECT id FROM document WHERE matter_id = #{matterId} ORDER BY id
+    </select>
+
+    <insert id="insertGrant">
+        INSERT INTO matter_grant (matter_id, account_id, created_by, created_at)
+        VALUES (#{matterId}, #{accountId}, #{createdBy}, #{createdAt})
+    </insert>
+
+    <select id="countGrant" resultType="int">
+        SELECT COUNT(*) FROM matter_grant WHERE matter_id = #{matterId} AND account_id = #{accountId}
+    </select>
+
     <select id="countReviews" resultType="int">
         SELECT COUNT(*) FROM review WHERE matter_id = #{matterId}
     </select>

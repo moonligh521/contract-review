@@ -1,5 +1,6 @@
 package com.moonligh.contract.api.review;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Getter;
 import lombok.Setter;
 import com.moonligh.contract.api.enums.CheckStatus;
@@ -28,5 +29,8 @@ public class FindingItem {
     private Long clauseId;
     private String clauseCode;
     private EvidenceDto evidence;
+    /** 可分别定位的证据。跨文档冲突时每侧一条，第一条与 evidence 相同。 */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private List<EvidenceDto> evidences = new ArrayList<>();
     private Long absenceCoverageCheckExecutionId;
 }

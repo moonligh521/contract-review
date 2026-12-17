@@ -12,7 +12,9 @@ public enum ExportType implements CodeEnum {
     /** 意见书 Markdown */
     OPINION_MARKDOWN(2, "意见书 Markdown"),
     /** 修订清单 JSON */
-    REVISION_LIST_JSON(3, "修订清单 JSON");
+    REVISION_LIST_JSON(3, "修订清单 JSON"),
+    /** 带批注和修订的 docx */
+    DOCX_REVISION(4, "文稿修订 DOCX");
 
     private final int code;
     private final String description;

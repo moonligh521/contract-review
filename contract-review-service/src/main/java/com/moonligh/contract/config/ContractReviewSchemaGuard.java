@@ -21,10 +21,12 @@ public class ContractReviewSchemaGuard {
     @PostConstruct
     public void ensureSchema() {
         schema.ensureMatter();
+        schema.ensureMatterGrant();
         schema.ensureDocument();
         schema.ensureSourceAnchor();
         schema.ensureClause();
         schema.ensureEntityCell();
+        schema.ensureEntityCellPartySide();
         schema.ensurePlaybook();
         schema.ensureReview();
         schema.ensureExecutionSnapshot();

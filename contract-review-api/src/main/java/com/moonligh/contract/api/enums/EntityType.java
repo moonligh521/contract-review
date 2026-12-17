@@ -4,25 +4,29 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * EntityType 数字枚举。
+ * 要素单元格类型。封闭为设计里的十类。
  */
 public enum EntityType implements CodeEnum {
     /** 主体名称 */
     PARTY_NAME(1, "主体名称"),
-    /** 金额 */
-    AMOUNT(2, "金额"),
-    /** 币种 */
-    CURRENCY(3, "币种"),
-    /** 天数 */
-    DAYS(4, "天数"),
-    /** 日期 */
-    DATE(5, "日期"),
-    /** 比例 */
-    PERCENT(6, "比例"),
-    /** 责任上限 */
-    LIABILITY_CAP(7, "责任上限"),
-    /** 争议解决机构 */
-    DISPUTE_FORUM(8, "争议解决机构");
+    /** 价款，单位是分 */
+    PRICE_AMOUNT(2, "价款"),
+    /** 付款期限，单位是天 */
+    PAYMENT_PERIOD_DAYS(3, "付款期限"),
+    /** 验收异议期限，单位是天 */
+    ACCEPTANCE_PERIOD_DAYS(4, "验收异议期限"),
+    /** 解除前补救期，单位是天 */
+    CURE_PERIOD_DAYS(5, "解除前补救期"),
+    /** 日违约金，万分之几 */
+    DELAY_DAMAGES_DAILY_PER_10000(6, "日违约金"),
+    /** 责任上限的计算基础 */
+    LIABILITY_CAP_BASIS(7, "责任上限计算基础"),
+    /** 小写金额，单位是分 */
+    AMOUNT_IN_FIGURES(8, "小写金额"),
+    /** 大写金额，单位是分 */
+    AMOUNT_IN_WORDS(9, "大写金额"),
+    /** 法院或仲裁机构 */
+    DISPUTE_FORUM(10, "争议机构");
 
     private final int code;
     private final String description;
@@ -51,15 +55,7 @@ public enum EntityType implements CodeEnum {
      */
     @JsonCreator
     public static EntityType fromCode(Integer code) {
-        if (code == null) {
-            throw new IllegalArgumentException("EntityType code 不能为空");
-        }
-        for (EntityType value : values()) {
-            if (value.code == code) {
-                return value;
-            }
-        }
-        throw new IllegalArgumentException("未知 EntityType code: " + code);
+        return EnumCodes.require(EntityType.class, code);
     }
 
 }

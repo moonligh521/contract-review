@@ -116,9 +116,14 @@ mybatis:
     map-underscore-to-camel-case: true
 
 model:
+  # api-key 只写 gitignore 的 application-local.yml
   api-key: ""
   base-url: https://api.deepseek.com
-  model-name: deepseek-v4-flash
+  model-name: deepseek-v4.1pro
+  # 通义密钥和地域地址只写 application-local.yml。主模型连不上时自动改走这里。
+  fallback-api-key: ""
+  fallback-base-url: https://maas.qianwenaiapi.com/compatible-mode/v1
+  fallback-model-name: qwen4-max
   cache-ttl-hours: 168
   judge:
     timeout-ms: 30000

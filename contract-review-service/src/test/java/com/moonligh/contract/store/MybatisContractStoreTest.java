@@ -2,14 +2,22 @@ package com.moonligh.contract.store;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.moonligh.consult.framework.Digests;
+import com.moonligh.contract.api.document.DocumentDetail;
+import com.moonligh.contract.api.document.DocumentUpload;
 import com.moonligh.contract.api.enums.ContractType;
+import com.moonligh.contract.api.enums.DocumentRole;
+import com.moonligh.contract.api.enums.ParseStatus;
 import com.moonligh.contract.api.enums.PlaybookStatus;
 import com.moonligh.contract.api.enums.Posture;
+import com.moonligh.contract.api.enums.SegmentMode;
 import com.moonligh.contract.api.enums.Stance;
 import com.moonligh.contract.api.jackson.CodeEnumModule;
 import com.moonligh.contract.api.playbook.CheckDefinitionDto;
 import com.moonligh.contract.api.playbook.PlaybookDetail;
+import com.moonligh.contract.persistence.entity.DocumentEntity;
 import com.moonligh.contract.persistence.entity.PlaybookEntity;
+import com.moonligh.contract.store.ContractRepository.StoredDocument;
 import com.moonligh.contract.persistence.mapper.CheckCoverageMapper;
 import com.moonligh.contract.persistence.mapper.CheckExecutionMapper;
 import com.moonligh.contract.persistence.mapper.ClauseMapper;
@@ -18,6 +26,7 @@ import com.moonligh.contract.persistence.mapper.ExecutionSnapshotMapper;
 import com.moonligh.contract.persistence.mapper.FindingMapper;
 import com.moonligh.contract.persistence.mapper.IdAllocMapper;
 import com.moonligh.contract.persistence.mapper.LegalBasisReviewRecordMapper;
+import com.moonligh.contract.persistence.mapper.MapperCellMapper;
 import com.moonligh.contract.persistence.mapper.LegalBasisSnapshotMapper;
 import com.moonligh.contract.persistence.mapper.MatterMapper;
 import com.moonligh.contract.persistence.mapper.PlaybookMapper;
@@ -34,12 +43,15 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -63,6 +75,9 @@ class MybatisContractStoreTest {
     @Mock private ReviewExportMapper reviewExportMapper;
     @Mock private LegalBasisSnapshotMapper legalBasisSnapshotMapper;
     @Mock private LegalBasisReviewRecordMapper legalBasisReviewRecordMapper;
+    @Mock private MapperCellMapper cellMapper;
+    @Mock private com.moonligh.contract.persistence.mapper.ReviewStepMapper reviewStepMapper;
+    @Mock private com.moonligh.contract.persistence.mapper.ReviewJobMapper reviewJobMapper;
 
     private MybatisContractStore store;
 
@@ -74,7 +89,8 @@ class MybatisContractStoreTest {
         store = new MybatisContractStore(idAllocMapper, matterMapper, documentMapper, sourceAnchorMapper,
                 clauseMapper, playbookMapper, reviewMapper, executionSnapshotMapper, checkExecutionMapper,
                 checkCoverageMapper, findingMapper, revisionMapper, revisionFlagMapper, signoffMapper,
-                reviewExportMapper, legalBasisSnapshotMapper, legalBasisReviewRecordMapper, mapper);
+                reviewExportMapper, legalBasisSnapshotMapper, legalBasisReviewRecordMapper, cellMapper,
+                reviewStepMapper, reviewJobMapper, mapper);
     }
 
     @Test
@@ -119,5 +135,34 @@ class MybatisContractStoreTest {
         assertEquals("第一轮确定性示例规则包", loaded.getDisclaimer());
         assertEquals("payment-days", loaded.getRules().getFirst().getCheckCode());
         assertEquals(PlaybookStatus.PUBLISHED, loaded.getStatus());
+    }
+
+    @Test
+    void fileHashStaysRawBytesWhenContentHashIsCanonical() {
+        byte[] raw = "第一条 付款\r\n\r\n三十日内支付货款。".getBytes(StandardCharsets.UTF_8);
+        String canonical = "第一条 付款\n\n三十日内支付货款。";
+        String contentHash = Digests.sha256Hex(canonical.getBytes(StandardCharsets.UTF_8));
+        DocumentUpload upload = new DocumentUpload();
+        upload.setDocumentId(41L);
+        upload.setMatterId(7L);
+        upload.setRole(DocumentRole.MAIN);
+        upload.setFileName("sale.txt");
+        upload.setMediaType("text/plain");
+        upload.setContentSha256(contentHash);
+        upload.setParseStatus(ParseStatus.READY);
+        upload.setCreatedAt(Instant.parse("2026-01-01T00:00:00Z"));
+        DocumentDetail detail = new DocumentDetail();
+        detail.setContentSha256(contentHash);
+        detail.setSegmentMode(SegmentMode.PARAGRAPH_FALLBACK);
+        when(sourceAnchorMapper.findByDocumentId(anyLong())).thenReturn(List.of());
+
+        store.saveDocument(new StoredDocument(upload, detail, raw, canonical, List.of()));
+
+        ArgumentCaptor<DocumentEntity> captor = ArgumentCaptor.forClass(DocumentEntity.class);
+        verify(documentMapper).insert(captor.capture());
+        DocumentEntity stored = captor.getValue();
+        assertEquals(Digests.sha256Hex(raw), stored.getFileSha256());
+        assertEquals(contentHash, stored.getContentSha256());
+        assertNotEquals(stored.getFileSha256(), stored.getContentSha256());
     }
 }

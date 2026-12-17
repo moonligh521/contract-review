@@ -3,3 +3,7 @@ Copyright 2026 moonligh
 
 This product includes software developed by moonligh (https://moonligh.cn/).
 Licensed under the Apache License, Version 2.0.
+
+Clause title patterns are adapted from iFlytek iFly-Skills
+skills/iflytek-contract-intelligence-review/scripts/processors/clause_splitter.py
+(CLAUSE_TITLE_PATTERNS). Copyright 2026 iFlytek Co., Ltd. Apache License 2.0.

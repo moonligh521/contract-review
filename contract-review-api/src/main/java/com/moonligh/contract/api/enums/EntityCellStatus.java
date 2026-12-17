@@ -4,17 +4,15 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * EntityCellStatus 数字枚举。
+ * 要素单元格状态。单来源、两边一致或冲突。
  */
 public enum EntityCellStatus implements CodeEnum {
-    /** 候选 */
-    CANDIDATE(1, "候选"),
-    /** 已接受 */
-    ACCEPTED(2, "已接受"),
-    /** 已拒绝 */
-    REJECTED(3, "已拒绝"),
-    /** 冲突 */
-    CONFLICT(4, "冲突");
+    /** 只有一边有值 */
+    SINGLE_SOURCE(1, "单来源"),
+    /** 解析器和模型归一化相同 */
+    CONFIRMED(2, "两边一致"),
+    /** 两边归一化不同 */
+    CONFLICT(3, "冲突");
 
     private final int code;
     private final String description;
@@ -43,15 +41,7 @@ public enum EntityCellStatus implements CodeEnum {
      */
     @JsonCreator
     public static EntityCellStatus fromCode(Integer code) {
-        if (code == null) {
-            throw new IllegalArgumentException("EntityCellStatus code 不能为空");
-        }
-        for (EntityCellStatus value : values()) {
-            if (value.code == code) {
-                return value;
-            }
-        }
-        throw new IllegalArgumentException("未知 EntityCellStatus code: " + code);
+        return EnumCodes.require(EntityCellStatus.class, code);
     }
 
 }

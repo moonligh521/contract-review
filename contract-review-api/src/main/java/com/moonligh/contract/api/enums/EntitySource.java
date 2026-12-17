@@ -4,15 +4,13 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * EntitySource 数字枚举。
+ * 要素单元格的来源。只有解析器和模型。
  */
 public enum EntitySource implements CodeEnum {
-    /** 规则抽取 */
-    RULE(1, "规则抽取"),
-    /** 模型抽取 */
-    MODEL(2, "模型抽取"),
-    /** 律师校正 */
-    LAWYER(3, "律师校正");
+    /** 解析器 */
+    PARSER(1, "解析器"),
+    /** 模型 */
+    MODEL(2, "模型");
 
     private final int code;
     private final String description;
@@ -41,15 +39,7 @@ public enum EntitySource implements CodeEnum {
      */
     @JsonCreator
     public static EntitySource fromCode(Integer code) {
-        if (code == null) {
-            throw new IllegalArgumentException("EntitySource code 不能为空");
-        }
-        for (EntitySource value : values()) {
-            if (value.code == code) {
-                return value;
-            }
-        }
-        throw new IllegalArgumentException("未知 EntitySource code: " + code);
+        return EnumCodes.require(EntitySource.class, code);
     }
 
 }

@@ -16,6 +16,8 @@ import com.moonligh.contract.api.signoff.SignOffResult;
 import org.springframework.stereotype.Repository;
 import org.springframework.context.annotation.Profile;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -29,6 +31,9 @@ public class InMemoryContractStore implements ContractRepository {
     private final ConcurrentMap<Long, ContractRepository.StoredDocument> documents =
             new ConcurrentHashMap<>();
     private final ConcurrentMap<Long, ContractRepository.Clause> clauses = new ConcurrentHashMap<>();
+    private final ConcurrentMap<Long, ContractRepository.Cell> cells = new ConcurrentHashMap<>();
+    private final ConcurrentMap<Long, ContractRepository.ReviewStep> reviewSteps = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, ContractRepository.ReviewJob> reviewJobs = new ConcurrentHashMap<>();
     private final ConcurrentMap<Long, SourceAnchorDto> anchors = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, PlaybookDetail> playbooks = new ConcurrentHashMap<>();
     private final ConcurrentMap<Long, ReviewDetail> reviews = new ConcurrentHashMap<>();
@@ -47,6 +52,7 @@ public class InMemoryContractStore implements ContractRepository {
     private final ConcurrentMap<Long, Long> coverageReviews = new ConcurrentHashMap<>();
     private final ConcurrentMap<Long, Long> findingReviews = new ConcurrentHashMap<>();
     private final ConcurrentMap<Long, Long> revisionReviews = new ConcurrentHashMap<>();
+    private final List<String> grants = new ArrayList<>();
 
     public long nextId() {
         return ids.incrementAndGet();
@@ -65,6 +71,33 @@ public class InMemoryContractStore implements ContractRepository {
         return (int) documents.values().stream()
                 .filter(d -> d.upload().getMatterId() == matterId).count();
     }
+
+    @Override
+    public List<Long> findDocumentIds(long matterId) {
+        List<Long> ids = new ArrayList<>();
+        for (ContractRepository.StoredDocument document : documents.values()) {
+            Long owner = document.upload().getMatterId();
+            if (owner != null && owner.longValue() == matterId && document.upload().getDocumentId() != null) {
+                ids.add(document.upload().getDocumentId());
+            }
+        }
+        ids.sort(Long::compareTo);
+        return ids;
+    }
+
+    @Override
+    public void saveGrant(long matterId, String accountId, String actorId) {
+        String key = matterId + "\0" + accountId;
+        // 同一事项和账号只留一条。
+        if (!grants.contains(key)) {
+            grants.add(key);
+        }
+    }
+
+    @Override
+    public boolean isGranted(long matterId, String accountId) {
+        return grants.contains(matterId + "\0" + accountId);
+    }
     @Override
     public int countReviews(long matterId) {
         return (int) reviews.values().stream()
@@ -74,6 +107,12 @@ public class InMemoryContractStore implements ContractRepository {
     public ContractRepository.StoredDocument findDocument(long documentId) {
         return documents.get(documentId);
     }
+
+    @Override
+    public byte[] findOriginalBytes(long documentId) {
+        ContractRepository.StoredDocument document = documents.get(documentId);
+        return document == null ? new byte[0] : document.originalBytes();
+    }
     @Override
     public void saveDocument(ContractRepository.StoredDocument document) {
         documents.put(document.upload().getDocumentId(), document);
@@ -82,6 +121,97 @@ public class InMemoryContractStore implements ContractRepository {
     public void saveClause(ContractRepository.Clause clause) { clauses.put(clause.id(), clause); }
     @Override
     public ContractRepository.Clause findClause(long clauseId) { return clauses.get(clauseId); }
+
+    @Override
+    public void saveCell(ContractRepository.Cell cell) {
+        cells.put(cell.id(), cell);
+    }
+
+    @Override
+    public List<ContractRepository.Cell> findCells(long documentId) {
+        return cells.values().stream()
+                .filter(cell -> cell.documentId() == documentId)
+                .sorted(Comparator.comparingLong(ContractRepository.Cell::id))
+                .toList();
+    }
+
+    @Override
+    public void updateCellStatus(long cellId, com.moonligh.contract.api.enums.EntityCellStatus status) {
+        ContractRepository.Cell cell = cells.get(cellId);
+        if (cell == null) {
+            return;
+        }
+        cells.put(cellId, cell.withStatus(status));
+    }
+
+    /** 记下一条阶段哈希。 */
+    @Override
+    public void saveReviewStep(ContractRepository.ReviewStep step) {
+        reviewSteps.put(step.id(), step);
+    }
+
+    /** 按审查读取阶段哈希。 */
+    @Override
+    public List<ContractRepository.ReviewStep> findReviewSteps(long reviewId) {
+        return reviewSteps.values().stream()
+                .filter(step -> step.reviewId() == reviewId)
+                .sorted(Comparator.comparingLong(ContractRepository.ReviewStep::id))
+                .toList();
+    }
+
+    /** 记下一条投递。 */
+    @Override
+    public void saveReviewJob(ContractRepository.ReviewJob job) {
+        reviewJobs.put(job.messageKey(), job);
+    }
+
+    /** 按幂等键读取投递。没有时为空。 */
+    @Override
+    public ContractRepository.ReviewJob findReviewJob(String messageKey) {
+        return reviewJobs.get(messageKey);
+    }
+
+    /** 原状态相符才改投递状态。 */
+    @Override
+    public boolean updateReviewJobStatus(String messageKey,
+                                         com.moonligh.contract.api.enums.ReviewJobStatus expected,
+                                         com.moonligh.contract.api.enums.ReviewJobStatus status) {
+        ContractRepository.ReviewJob job = reviewJobs.get(messageKey);
+        if (job == null || job.status() != expected) {
+            return false;
+        }
+        reviewJobs.put(messageKey, new ContractRepository.ReviewJob(
+                job.id(), job.reviewId(), job.stage(), job.inputSha256(), job.messageKey(), status,
+                job.attemptCount(), job.nextAttemptAt(), job.lastError()));
+        return true;
+    }
+
+    /** 到点且仍待投递的任务。 */
+    @Override
+    public java.util.List<ContractRepository.ReviewJob> findDueReviewJobs(java.time.LocalDateTime now, int limit) {
+        return reviewJobs.values().stream()
+                .filter(job -> job.status() == com.moonligh.contract.api.enums.ReviewJobStatus.PENDING)
+                .filter(job -> job.nextAttemptAt() == null || !job.nextAttemptAt().isAfter(now))
+                .sorted(java.util.Comparator.comparingLong(ContractRepository.ReviewJob::id))
+                .limit(Math.max(limit, 0))
+                .toList();
+    }
+
+    /** 记下一次投递尝试。状态不符则不改。 */
+    @Override
+    public boolean recordReviewJobAttempt(String messageKey,
+                                          com.moonligh.contract.api.enums.ReviewJobStatus expected,
+                                          com.moonligh.contract.api.enums.ReviewJobStatus status,
+                                          int attemptCount, java.time.LocalDateTime nextAttemptAt, String lastError) {
+        ContractRepository.ReviewJob job = reviewJobs.get(messageKey);
+        if (job == null || job.status() != expected) {
+            return false;
+        }
+        reviewJobs.put(messageKey, new ContractRepository.ReviewJob(
+                job.id(), job.reviewId(), job.stage(), job.inputSha256(), job.messageKey(), status,
+                attemptCount, nextAttemptAt, lastError));
+        return true;
+    }
     @Override
     public PlaybookDetail findPlaybook(String code, int version) {
         return playbooks.get(playbookKey(code, version));
@@ -117,6 +247,23 @@ public class InMemoryContractStore implements ContractRepository {
     }
     @Override
     public void saveCoverage(long reviewId, CoverageItem coverage) {
+        // 同一检查、同一条款已有行时改状态，不另插一行。
+        Long matched = null;
+        for (var entry : coverages.entrySet()) {
+            CoverageItem existing = entry.getValue();
+            if (coverageReviews.getOrDefault(entry.getKey(), -1L) == reviewId
+                    && existing.getCheckExecutionId() != null
+                    && existing.getCheckExecutionId().equals(coverage.getCheckExecutionId())
+                    && existing.getClauseId() != null
+                    && existing.getClauseId().equals(coverage.getClauseId())) {
+                matched = entry.getKey();
+                break;
+            }
+        }
+        if (matched != null) {
+            coverages.put(matched, coverage);
+            return;
+        }
         long id = nextId();
         coverages.put(id, coverage);
         coverageReviews.put(id, reviewId);

@@ -7,6 +7,7 @@ import com.moonligh.contract.api.enums.EntitySource;
 import com.moonligh.contract.api.enums.EntityType;
 import com.moonligh.contract.api.enums.EntityValueType;
 import com.moonligh.contract.api.enums.LiabilityCapBasis;
+import com.moonligh.contract.api.enums.PartySide;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -24,6 +25,8 @@ public class EntityCellEntity {
     private Long documentId;
     /** 条款ID */
     private Long clauseId;
+    /** 主体哪一方，非主体单元格为空 */
+    private PartySide partySide;
     /** 要素类型 */
     private EntityType entityType;
     /** 来源 */

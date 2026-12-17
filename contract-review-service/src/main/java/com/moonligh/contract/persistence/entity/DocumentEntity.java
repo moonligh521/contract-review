@@ -32,6 +32,8 @@ public class DocumentEntity {
     private String canonicalText;
     /** 原始字节 */
     private byte[] originalBytes;
+    /** 原始文件字节数 */
+    private Long originalSize;
     /** 解析状态 */
     private ParseStatus parseStatus;
     /** 切分模式 */

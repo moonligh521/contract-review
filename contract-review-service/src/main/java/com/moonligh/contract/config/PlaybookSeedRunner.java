@@ -22,5 +22,6 @@ public class PlaybookSeedRunner implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         playbooks.seed();
+        playbooks.seedCivilCode506();
     }
 }

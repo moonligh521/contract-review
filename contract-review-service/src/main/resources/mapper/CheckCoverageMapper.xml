@@ -38,6 +38,22 @@
         ORDER BY cc.id
     </select>
 
+    <select id="findByExecutionAndClause" resultMap="BaseResultMap">
+        SELECT cc.id, cc.check_execution_id, cc.clause_id, cc.execution_status, cc.model_relation,
+               cc.filter_code, cc.filter_version, cc.filter_reason, cc.error_code, cc.created_at,
+               ce.check_code, cl.clause_code
+        FROM check_coverage cc
+        INNER JOIN check_execution ce ON ce.id = cc.check_execution_id
+        INNER JOIN clause cl ON cl.id = cc.clause_id
+        WHERE cc.check_execution_id = #{checkExecutionId} AND cc.clause_id = #{clauseId}
+    </select>
+
+    <update id="updateStatus">
+        UPDATE check_coverage
+        SET execution_status = #{executionStatus}, model_relation = #{modelRelation}
+        WHERE check_execution_id = #{checkExecutionId} AND clause_id = #{clauseId}
+    </update>
+
     <insert id="insert">
         INSERT INTO check_coverage (id, check_execution_id, clause_id, execution_status, model_relation, filter_code, filter_version, filter_reason, error_code, created_at)
         VALUES (#{id}, #{checkExecutionId}, #{clauseId}, #{executionStatus}, #{modelRelation}, #{filterCode}, #{filterVersion}, #{filterReason}, #{errorCode}, #{createdAt})

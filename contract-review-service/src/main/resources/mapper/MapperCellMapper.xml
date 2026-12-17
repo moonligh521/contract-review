@@ -6,6 +6,7 @@
         <id property="id" column="id"/>
         <result property="documentId" column="document_id"/>
         <result property="clauseId" column="clause_id"/>
+        <result property="partySide" column="party_side"/>
         <result property="entityType" column="entity_type"/>
         <result property="source" column="source"/>
         <result property="status" column="status"/>
@@ -23,14 +24,27 @@
     </resultMap>
 
     <select id="findById" resultMap="BaseResultMap">
-        SELECT id, document_id, clause_id, entity_type, source, status, value_type, text_value, number_value, date_value, bool_value, liability_cap_basis, raw_text, char_start, char_end, created_at, updated_at
+        SELECT id, document_id, clause_id, party_side, entity_type, source, status, value_type, text_value, number_value, date_value, bool_value, liability_cap_basis, raw_text, char_start, char_end, created_at, updated_at
         FROM entity_cell
         WHERE id = #{id}
     </select>
 
+    <select id="findByDocumentId" resultMap="BaseResultMap">
+        SELECT id, document_id, clause_id, party_side, entity_type, source, status, value_type, text_value, number_value, date_value, bool_value, liability_cap_basis, raw_text, char_start, char_end, created_at, updated_at
+        FROM entity_cell
+        WHERE document_id = #{documentId}
+        ORDER BY id
+    </select>
+
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
-        INSERT INTO entity_cell (document_id, clause_id, entity_type, source, status, value_type, text_value, number_value, date_value, bool_value, liability_cap_basis, raw_text, char_start, char_end, created_at, updated_at)
-        VALUES (#{documentId}, #{clauseId}, #{entityType}, #{source}, #{status}, #{valueType}, #{textValue}, #{numberValue}, #{dateValue}, #{boolValue}, #{liabilityCapBasis}, #{rawText}, #{charStart}, #{charEnd}, #{createdAt}, #{updatedAt})
+        INSERT INTO entity_cell (document_id, clause_id, party_side, entity_type, source, status, value_type, text_value, number_value, date_value, bool_value, liability_cap_basis, raw_text, char_start, char_end, created_at, updated_at)
+        VALUES (#{documentId}, #{clauseId}, #{partySide,jdbcType=TINYINT}, #{entityType}, #{source}, #{status}, #{valueType}, #{textValue}, #{numberValue}, #{dateValue}, #{boolValue}, #{liabilityCapBasis,jdbcType=TINYINT}, #{rawText}, #{charStart}, #{charEnd}, #{createdAt}, #{updatedAt})
     </insert>
+
+    <update id="updateStatus">
+        UPDATE entity_cell
+        SET status = #{status}, updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
 
 </mapper>

@@ -1,7 +1,6 @@
 package com.moonligh.contract.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.moonligh.consult.framework.BusinessException;
 import com.moonligh.consult.framework.ErrorCode;
 import com.moonligh.consult.framework.Digests;
@@ -11,12 +10,14 @@ import com.moonligh.contract.api.export.CreateExportRequest;
 import com.moonligh.contract.api.export.ExportCreated;
 import com.moonligh.contract.api.export.ExportDetail;
 import com.moonligh.contract.api.matter.MatterDetail;
+import com.moonligh.contract.api.playbook.CheckDefinitionDto;
 import com.moonligh.contract.api.playbook.PlaybookDetail;
 import com.moonligh.contract.api.revision.*;
 import com.moonligh.contract.api.review.*;
 import com.moonligh.contract.api.signoff.CreateSignOffRequest;
 import com.moonligh.contract.api.signoff.SignOffResult;
 import com.moonligh.contract.store.ContractRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -31,11 +32,58 @@ public class ReviewService {
     private final PlaybookService playbooks;
     @SuppressWarnings("unused")
     private final ObjectMapper mapper;
+    private final ClauseVerifier verifier;
+    private final ReviewJobPublisher publisher;
+    private final boolean inline;
+    private final WordingSource wording;
 
     public ReviewService(ContractRepository store, PlaybookService playbooks, ObjectMapper mapper) {
+        this(store, playbooks, mapper, ExampleQuestionVerifier::verify, new ReviewJobPublisher(store, (ReviewJobPublisher.StageSender) null));
+    }
+
+    /**
+     * 生产构造。检索走注入的模型核验，主模型失败不会抛出本服务。
+     * 有队列发送器时创建审查只写入 Outbox，由投递程序发送。
+     *
+     * @param store 存储
+     * @param playbooks 规则包
+     * @param mapper 序列化
+     * @param publisher 投递程序
+     * @param verifier 模型核验。DeepSeek 失败后再试一次，仍失败改走通义
+     */
+    @Autowired
+    public ReviewService(ContractRepository store, PlaybookService playbooks, ObjectMapper mapper,
+                         ReviewJobPublisher publisher, ClauseVerifier verifier) {
+        this(store, playbooks, mapper, verifier, publisher);
+    }
+
+    /** 用指定核验器判定。示例测试传入本地核验。 */
+    ReviewService(ContractRepository store, PlaybookService playbooks, ObjectMapper mapper, ClauseVerifier verifier) {
+        this(store, playbooks, mapper, verifier, new ReviewJobPublisher(store, (ReviewJobPublisher.StageSender) null));
+    }
+
+    /** 接上投递程序，并在进程内路径执行阶段。 */
+    private ReviewService(ContractRepository store, PlaybookService playbooks, ObjectMapper mapper,
+                          ClauseVerifier verifier, ReviewJobPublisher publisher) {
+        this(store, playbooks, mapper, verifier, publisher, null);
+    }
+
+    /** 测试注入录好的措辞改写。生产构造不传，修订保持模板。 */
+    ReviewService(ContractRepository store, PlaybookService playbooks, ObjectMapper mapper, WordingSource wording) {
+        this(store, playbooks, mapper, ExampleQuestionVerifier::verify,
+                new ReviewJobPublisher(store, (ReviewJobPublisher.StageSender) null), wording);
+    }
+
+    private ReviewService(ContractRepository store, PlaybookService playbooks, ObjectMapper mapper,
+                          ClauseVerifier verifier, ReviewJobPublisher publisher, WordingSource wording) {
         this.store = store;
         this.playbooks = playbooks;
         this.mapper = mapper;
+        this.verifier = verifier;
+        this.publisher = publisher;
+        this.inline = !publisher.usesQueue();
+        this.wording = wording;
+        publisher.bind(this::applyJob);
     }
 
     /** create。 */
@@ -81,21 +129,52 @@ public class ReviewService {
         review.setPlaybook(reference);
         store.saveReview(review);
 
-        review.setStage(ReviewStage.SEGMENTED);
         review.setStage(ReviewStage.EXTRACTED);
-        runChecks(review, document);
-        review.setStage(ReviewStage.JUDGED);
-        review.setComplete(true);
+        review.setComplete(false);
         review.setUpdatedAt(Instant.now());
         store.saveReview(review);
+        dispatch(review, ReviewStage.JUDGED, document.detail().getContentSha256());
+        review = store.findReview(reviewId);
 
         ReviewAccepted accepted = new ReviewAccepted();
         accepted.setReviewId(reviewId);
         accepted.setStage(review.getStage());
-        accepted.setComplete(true);
-        accepted.setRetryAfterMs(0L);
+        accepted.setComplete(review.isComplete());
+        accepted.setRetryAfterMs(inline ? 0L : 1000L);
         accepted.setCreatedAt(now);
         return accepted;
+    }
+
+    /**
+     * 模型超时或格式无法核验之后，按同一文档再判定。已签核的审查不能重跑。
+     */
+    ReviewAccepted retry(long reviewId, String accountId) {
+        ReviewDetail review = get(reviewId, accountId);
+        if (review.getStage() != ReviewStage.FAILED) {
+            throw new BusinessException(ErrorCode.CONTRACT_REVIEW_STATE_CONFLICT);
+        }
+        ContractRepository.StoredDocument document = store.findDocument(review.getDocumentId());
+        if (document == null) {
+            throw new BusinessException(ErrorCode.CONTRACT_DOCUMENT_NOT_FOUND);
+        }
+        publisher.requeue(jobKey(reviewId, ReviewStage.JUDGED, document.detail().getContentSha256()));
+        dispatch(review, ReviewStage.JUDGED, document.detail().getContentSha256());
+        review = store.findReview(reviewId);
+        ReviewAccepted accepted = new ReviewAccepted();
+        accepted.setReviewId(reviewId);
+        accepted.setStage(review.getStage());
+        accepted.setComplete(review.isComplete());
+        accepted.setRetryAfterMs(inline ? 0L : 1000L);
+        return accepted;
+    }
+
+    /** 模型没有可用结果。切分和单元格保留，审查记为失败。 */
+    private static ReviewFailure modelUnavailable() {
+        ReviewFailure failure = new ReviewFailure();
+        failure.setInternalReasonCode("MODEL_UNAVAILABLE");
+        failure.setMessage("模型超时或格式无法核验");
+        failure.setFailedStage(ReviewStage.JUDGED);
+        return failure;
     }
 
     /** get。 */
@@ -105,7 +184,7 @@ public class ReviewService {
         if (review == null) {
             throw new BusinessException(ErrorCode.CONTRACT_REVIEW_NOT_FOUND);
         }
-        requireMatterOwner(review.getMatterId(), accountId);
+        requireMatterReader(review.getMatterId(), accountId);
         return review;
     }
 
@@ -149,36 +228,92 @@ public class ReviewService {
     public RevisionsAccepted createRevisions(CreateRevisionsRequest request,
                                                            String accountId) {
         ReviewDetail review = get(request.getReviewId(), accountId);
+        requireMatterOwner(review.getMatterId(), accountId);
         if (review.getStage() != ReviewStage.JUDGED) {
             throw new BusinessException(ErrorCode.CONTRACT_REVIEW_STATE_CONFLICT);
         }
+        PlaybookDetail playbook = playbooks.get(review.getPlaybook().getPlaybookCode(),
+                review.getPlaybook().getVersion());
+        java.util.Map<String, CheckDefinitionDto> rules = new java.util.HashMap<>();
+        for (CheckDefinitionDto rule : playbook.getRules()) {
+            rules.put(rule.getCheckCode(), rule);
+        }
         List<FindingItem> selected = store.findFindings(review.getReviewId()).stream()
-                .filter(f -> f.getStatus() == CheckStatus.RISK)
+                .filter(f -> f.getStatus() == CheckStatus.RISK
+                        || f.getStatus() == CheckStatus.NOT_FOUND
+                        || f.getStatus() == CheckStatus.INSUFFICIENT_EVIDENCE)
+                .filter(f -> f.getAction() != FindingAction.REPORT_ONLY)
                 .filter(f -> request.getFindingIds() == null || request.getFindingIds().isEmpty()
                         || request.getFindingIds().contains(f.getFindingId()))
                 .sorted(Comparator.comparing(FindingItem::getFindingId)).toList();
+        List<RevisionItem> drafted = new ArrayList<>();
         for (FindingItem finding : selected) {
-            ContractRepository.Clause clause = store.findClause(finding.getClauseId());
+            CheckDefinitionDto rule = rules.get(finding.getCheckCode());
             RevisionItem item = new RevisionItem();
             item.setRevisionId(store.nextId());
             item.setFindingId(finding.getFindingId());
-            item.setAction(RevisionAction.REPLACE);
-            RevisionTargetDto target = new RevisionTargetDto();
-            target.setType(RevisionTargetType.RANGE);
-            target.setClauseId(clause.id());
-            target.setCharStart(0);
-            target.setCharEnd(clause.text().length());
-            target.setOriginalText(clause.text());
-            item.setTarget(target);
-            item.setNewText("payment-days".equals(finding.getCheckCode())
-                    ? "付款期限调整为三十日。" : "赔偿责任上限以本合同价款为限，但故意或重大过失除外。");
             item.setDrafter(Drafter.TEMPLATE);
+            item.setNewText(rule == null || rule.getPreferredText() == null ? "" : rule.getPreferredText());
+            // 有录好的改写时，只在模板结果上替换。没配置就保持模板。
+            if (wording != null) {
+                WordingDrafter.Draft draft = WordingDrafter.draft(item.getNewText(), wording.rewrite(item.getNewText()));
+                item.setNewText(draft.text());
+                item.setDrafter(draft.drafter());
+                item.getFlags().addAll(draft.flags());
+            }
+            // 首选文案里还留着槽位时，标出待填，不假装已经填完。
+            if (item.getNewText().contains("{") && item.getNewText().contains("}")) {
+                item.getFlags().add(RevisionFlag.SLOT_UNFILLED);
+            }
+            item.setAlternateText(rule == null ? null : rule.getFallbackText());
+            RevisionTargetDto target = new RevisionTargetDto();
+            if (finding.getAction() == FindingAction.INSERT && finding.getClauseId() == null) {
+                item.setAction(RevisionAction.INSERT);
+                target.setType(RevisionTargetType.INSERTION_POINT);
+                target.setAnchorType(InsertionAnchorType.DOCUMENT_END);
+                target.setOriginalText("");
+                item.getFlags().add(RevisionFlag.PLACEMENT_REVIEW_REQUIRED);
+            } else if (finding.getClauseId() == null) {
+                item.setAction(RevisionAction.COMMENT);
+                target.setType(RevisionTargetType.DOCUMENT);
+                target.setOriginalText("");
+            } else {
+                ContractRepository.Clause clause = store.findClause(finding.getClauseId());
+                item.setAction(switch (finding.getAction()) {
+                    case INSERT -> RevisionAction.INSERT;
+                    case DELETE -> RevisionAction.DELETE;
+                    case COMMENT -> RevisionAction.COMMENT;
+                    default -> RevisionAction.REPLACE;
+                });
+                if (finding.getAction() == FindingAction.INSERT) {
+                    target.setType(RevisionTargetType.INSERTION_POINT);
+                    target.setAnchorType(InsertionAnchorType.CLAUSE_AFTER);
+                    target.setClauseId(clause.id());
+                    target.setCharOffset(clause.end());
+                    target.setOriginalText("");
+                } else {
+                    target.setType(RevisionTargetType.RANGE);
+                    target.setClauseId(clause.id());
+                    target.setCharStart(clause.start());
+                    target.setCharEnd(clause.end());
+                    target.setOriginalText(clause.text());
+                }
+            }
+            item.setTarget(target);
+            drafted.add(item);
+        }
+        // 两个非批注修订的区间重叠时标出，签核不能自动通过。
+        markOverlaps(drafted);
+        for (RevisionItem item : drafted) {
             store.saveRevision(review.getReviewId(), item);
         }
         review.setReviewPackageSha256(reviewPackageHash(review));
         review.setStage(ReviewStage.REVISED);
         review.setUpdatedAt(Instant.now());
         store.saveReview(review);
+        recordStep(review, ReviewStage.REVISED, review.getReviewPackageSha256(),
+                Digests.sha256Hex(String.valueOf(drafted.size())));
+        dispatch(review, ReviewStage.REVISED, review.getReviewPackageSha256());
 
         RevisionsAccepted accepted = new RevisionsAccepted();
         accepted.setReviewId(review.getReviewId());
@@ -205,12 +340,16 @@ public class ReviewService {
 
     public SignOffResult signOff(CreateSignOffRequest request, String accountId) {
         ReviewDetail review = get(request.getReviewId(), accountId);
+        requireMatterOwner(review.getMatterId(), accountId);
         if (review.getStage() != ReviewStage.REVISED) {
             throw new BusinessException(ErrorCode.CONTRACT_SIGN_OFF_CONFLICT);
         }
         String serverHash = reviewPackageHash(review);
         if (!serverHash.equals(request.getReviewPackageSha256())) {
             throw new BusinessException(ErrorCode.CONTRACT_REVIEW_PACKAGE_CONFLICT);
+        }
+        if (request.getDecision() == SignOffDecision.APPROVE && hasOverlap(review.getReviewId())) {
+            throw new BusinessException(ErrorCode.CONTRACT_SIGN_OFF_CONFLICT);
         }
         if (request.getDecision() == SignOffDecision.APPROVE && review.isRedLineOpen()) {
             if (!request.isAcknowledgeRedLines()
@@ -232,6 +371,10 @@ public class ReviewService {
                 ? ReviewStage.JUDGED : ReviewStage.SIGNED);
         review.setUpdatedAt(result.getSignedAt());
         store.saveReview(review);
+        if (review.getStage() == ReviewStage.SIGNED) {
+            recordStep(review, ReviewStage.SIGNED, review.getReviewPackageSha256(),
+                    Digests.sha256Hex(String.valueOf(result.getSignOffId())));
+        }
         return result;
     }
 
@@ -239,13 +382,21 @@ public class ReviewService {
 
     public ExportCreated createExport(CreateExportRequest request, String accountId) {
         ReviewDetail review = get(request.getReviewId(), accountId);
+        requireMatterOwner(review.getMatterId(), accountId);
         if (review.getStage() != ReviewStage.SIGNED) {
             throw new BusinessException(ErrorCode.CONTRACT_EXPORT_NOT_READY);
         }
+        // 导出前按当前条款重读原文，对不上就拒绝。
+        if (!originalsStillMatch(review.getReviewId())) {
+            throw new BusinessException(ErrorCode.CONTRACT_REVIEW_PACKAGE_CONFLICT);
+        }
+        // 签核后重算完整审查包，和签核时保存的哈希不一致就拒绝。
+        if (!reviewPackageHash(review).equals(review.getReviewPackageSha256())) {
+            throw new BusinessException(ErrorCode.CONTRACT_REVIEW_PACKAGE_CONFLICT);
+        }
         long id = store.nextId();
         Instant now = Instant.now();
-        String content = "{\"reviewId\":" + review.getReviewId()
-                + ",\"reviewPackageSha256\":\"" + review.getReviewPackageSha256() + "\"}";
+        String content = exportContent(request.getType(), review);
         ExportDetail<String> detail = new ExportDetail<>();
         detail.setExportId(id);
         detail.setReviewId(review.getReviewId());
@@ -271,114 +422,270 @@ public class ReviewService {
         if (detail == null) {
             throw new BusinessException(ErrorCode.CONTRACT_EXPORT_NOT_FOUND);
         }
-        get(detail.getReviewId(), accountId);
+        ReviewDetail review = get(detail.getReviewId(), accountId);
+        requireMatterOwner(review.getMatterId(), accountId);
         return detail;
     }
 
+    /** 完整审查包哈希。阶段和时间不参与。 */
     private String reviewPackageHash(ReviewDetail review) {
-        ContractRepository.StoredDocument document = store.findDocument(review.getDocumentId());
-        List<String> parts = new ArrayList<>();
-        parts.add(review.getPlaybook().getContentSha256());
-        parts.add(document.upload().getContentSha256());
-        addSortedDigests(parts, "check", store.findChecks(review.getReviewId()));
-        addSortedDigests(parts, "finding", store.findFindings(review.getReviewId()));
-        addSortedDigests(parts, "revision", store.findRevisions(review.getReviewId()));
-        return Digests.sha256HexNullDelimited(parts.toArray(String[]::new));
+        return ReviewPackageHash.of(mapper, review, store.findDocument(review.getDocumentId()),
+                store.findChecks(review.getReviewId()), store.findCoverage(review.getReviewId()),
+                store.findFindings(review.getReviewId()), store.findRevisions(review.getReviewId()));
     }
 
-    private void addSortedDigests(List<String> parts, String kind, List<?> values) {
-        List<String> digests = values.stream().map(value -> {
-            try {
-                return Digests.sha256HexNullDelimited(kind, mapper.writeValueAsString(value));
-            } catch (JsonProcessingException e) {
-                throw new IllegalStateException("无法计算审查包哈希", e);
-            }
-        }).sorted().toList();
-        parts.addAll(digests);
-    }
-
-    private void requireMatterOwner(long matterId, String accountId) {
-        MatterDetail matter = store.findMatter(matterId);
-        if (matter == null || !accountId.equals(matter.getCreatedBy())) {
+    private void requireMatterReader(long matterId, String accountId) {
+        if (!MatterAccess.canRead(store, matterId, accountId)) {
             throw new BusinessException(ErrorCode.CONTRACT_MATTER_NOT_FOUND);
         }
     }
 
-    private void runChecks(ReviewDetail review, ContractRepository.StoredDocument document) {
-        int risks = 0;
-        int redLines = 0;
-        for (String code : List.of("payment-days", "liability-cap")) {
-            boolean redLine = "liability-cap".equals(code);
-            boolean risk = "payment-days".equals(code)
-                    ? document.canonicalText().contains("付款")
-                    && (document.canonicalText().contains("90")
-                    || document.canonicalText().contains("九十"))
-                    : document.canonicalText().contains("赔偿责任均不超过");
-            long executionId = store.nextId();
-            CheckSummary summary = new CheckSummary();
-            summary.setCheckExecutionId(executionId);
-            summary.setCheckCode(code);
-            summary.setStatus(risk ? CheckStatus.RISK : CheckStatus.PASS);
-            summary.setCoverageStatus(CoverageStatus.COMPLETE);
-            summary.setRequired(true);
-            summary.setRedLine(redLine);
-            summary.setSeverity(redLine ? Severity.HIGH : Severity.MEDIUM);
-            summary.setExpectedClauseCount(document.clauseIds().size());
-            summary.setCompletedClauseCount(document.clauseIds().size());
-            summary.setFailedClauseCount(0);
-            summary.setFindingCount(risk ? 1 : 0);
-            summary.setCheckDefinitionSha256(Digests.sha256Hex(code));
-            store.saveCheck(review.getReviewId(), summary);
+    private void requireMatterOwner(long matterId, String accountId) {
+        // 修订、签核和导出仍只允许创建人。
+        if (!MatterAccess.canWrite(store, matterId, accountId)) {
+            throw new BusinessException(ErrorCode.CONTRACT_MATTER_NOT_FOUND);
+        }
+    }
 
-            for (long clauseId : document.clauseIds()) {
-                ContractRepository.Clause clause = store.findClause(clauseId);
-                CoverageItem coverage = new CoverageItem();
-                coverage.setCheckExecutionId(executionId);
-                coverage.setCheckCode(code);
-                coverage.setClauseId(clauseId);
-                coverage.setClauseCode(clause.code());
-                coverage.setExecutionStatus(ClauseExecutionStatus.CHECKED);
-                coverage.setModelRelation(ModelRelation.NOT_THIS_CLAUSE);
-                store.saveCoverage(review.getReviewId(), coverage);
-            }
-            if (risk) {
-                ContractRepository.Clause clause = document.clauseIds().stream()
-                        .map(store::findClause)
-                        .filter(c -> "payment-days".equals(code)
-                                ? c.text().contains("付款")
-                                : c.text().contains("赔偿责任均不超过"))
-                        .findFirst().orElse(store.findClause(document.clauseIds().getFirst()));
-                FindingItem finding = new FindingItem();
-                finding.setFindingId(store.nextId());
-                finding.setFindingKind(FindingKind.CLAUSE);
-                finding.setCheckCode(code);
-                finding.setRiskType("payment-days".equals(code)
-                        ? RiskType.PERFORMANCE : RiskType.COMMERCIAL);
-                finding.setStatus(CheckStatus.RISK);
-                finding.setSeverity(redLine ? Severity.HIGH : Severity.MEDIUM);
-                finding.setRedLine(redLine);
-                finding.setAction(FindingAction.REPLACE);
-                finding.setClauseId(clause.id());
-                finding.setClauseCode(clause.code());
-                store.saveFinding(review.getReviewId(), executionId, finding);
-                risks++;
-                if (redLine) redLines++;
+    private boolean runChecks(ReviewDetail review, ContractRepository.StoredDocument document) {
+        PlaybookDetail playbook = playbooks.get(review.getPlaybook().getPlaybookCode(),
+                review.getPlaybook().getVersion());
+        java.util.Map<String, CheckDefinitionDto> byCode = new java.util.HashMap<>();
+        for (CheckDefinitionDto rule : playbook.getRules()) {
+            byCode.put(rule.getCheckCode(), rule);
+        }
+        List<CheckDefinitionDto> ordered = new ArrayList<>();
+        for (var reference : playbook.getChecks()) {
+            CheckDefinitionDto rule = byCode.get(reference.getCheckCode());
+            if (rule != null) {
+                ordered.add(rule);
             }
         }
-        review.setRedLineOpen(redLines > 0);
-        ReviewCounts counts = new ReviewCounts();
-        counts.setChecks(2);
-        counts.setRisks(risks);
-        counts.setRedLines(redLines);
-        counts.setInsufficientEvidence(0);
-        review.setCounts(counts);
+        boolean judged = new CheckJudge(store, verifier).run(review, document, ordered);
         ExecutionSnapshotDto snapshot = new ExecutionSnapshotDto();
-        snapshot.setApplicationBuild("round1");
+        snapshot.setApplicationBuild("phase1");
         snapshot.setRuleExecutorVersion("deterministic-1");
-        snapshot.setDocxParserVersion("poi");
-        snapshot.setSegmenterVersion("paragraph-1");
+        snapshot.setDocxParserVersion("poi-5.4.1");
+        snapshot.setSegmenterVersion("heading-1");
         snapshot.setOutputSchemaVersion("1");
+        snapshot.setCheckDefinitionSha256(checkDefinitionHash(ordered));
         review.setExecutionSnapshot(snapshot);
+        return judged;
+    }
+
+    /** 按执行顺序拼接检查项定义，得到可追溯的哈希。 */
+    static String checkDefinitionHash(List<CheckDefinitionDto> checks) {
+        StringBuilder text = new StringBuilder();
+        for (CheckDefinitionDto check : checks) {
+            text.append(check.getCheckCode() == null ? "" : check.getCheckCode()).append('\n');
+            text.append(check.getVerifyQuestion() == null ? "" : check.getVerifyQuestion()).append('\n');
+            text.append(check.getPreferredText() == null ? "" : check.getPreferredText()).append('\n');
+        }
+        return Digests.sha256Hex(text.toString());
+    }
+
+    /** 同一条款上两段非批注修订重叠时打标。 */
+    private static void markOverlaps(List<RevisionItem> items) {
+        for (int i = 0; i < items.size(); i++) {
+            for (int j = i + 1; j < items.size(); j++) {
+                if (rangesOverlap(items.get(i), items.get(j))) {
+                    addOverlap(items.get(i));
+                    addOverlap(items.get(j));
+                }
+            }
+        }
+    }
+
+    private static boolean rangesOverlap(RevisionItem left, RevisionItem right) {
+        if (left.getAction() == RevisionAction.COMMENT || right.getAction() == RevisionAction.COMMENT) {
+            return false;
+        }
+        RevisionTargetDto a = left.getTarget();
+        RevisionTargetDto b = right.getTarget();
+        if (a == null || b == null || a.getType() != RevisionTargetType.RANGE || b.getType() != RevisionTargetType.RANGE) {
+            return false;
+        }
+        if (a.getClauseId() == null || !a.getClauseId().equals(b.getClauseId())) {
+            return false;
+        }
+        int aStart = a.getCharStart() == null ? 0 : a.getCharStart();
+        int aEnd = a.getCharEnd() == null ? aStart : a.getCharEnd();
+        int bStart = b.getCharStart() == null ? 0 : b.getCharStart();
+        int bEnd = b.getCharEnd() == null ? bStart : b.getCharEnd();
+        return aStart < bEnd && bStart < aEnd;
+    }
+
+    private static void addOverlap(RevisionItem item) {
+        if (!item.getFlags().contains(RevisionFlag.OVERLAP_CONFLICT)) {
+            item.getFlags().add(RevisionFlag.OVERLAP_CONFLICT);
+        }
+    }
+
+    /** 有重叠标记时不能直接通过。 */
+    private boolean hasOverlap(long reviewId) {
+        for (RevisionItem item : store.findRevisions(reviewId)) {
+            if (item.getFlags() != null && item.getFlags().contains(RevisionFlag.OVERLAP_CONFLICT)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 区间修订的原文必须仍等于当前条款切片。 */
+    private boolean originalsStillMatch(long reviewId) {
+        for (RevisionItem item : store.findRevisions(reviewId)) {
+            RevisionTargetDto target = item.getTarget();
+            if (target == null || target.getType() != RevisionTargetType.RANGE || target.getClauseId() == null) {
+                continue;
+            }
+            ContractRepository.Clause clause = store.findClause(target.getClauseId());
+            if (clause == null || !clause.text().equals(target.getOriginalText())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 按导出类型生成正文。docx 以 Base64 存放字节。 */
+    private String exportContent(ExportType type, ReviewDetail review) {
+        if (type == ExportType.OPINION_MARKDOWN) {
+            return opinion(review);
+        }
+        if (type == ExportType.DOCX_REVISION) {
+            ContractRepository.StoredDocument document = store.findDocument(review.getDocumentId());
+            byte[] original = document == null ? new byte[0] : store.findOriginalBytes(review.getDocumentId());
+            String fileName = document == null || document.upload() == null ? "" : document.upload().getFileName();
+            String canonical = document == null ? "" : document.canonicalText();
+            List<RevisionItem> visible = new ArrayList<>();
+            for (RevisionItem item : store.findRevisions(review.getReviewId())) {
+                // 跌破数字门槛的改写留在修订列表，不进默认导出。
+                if (item.getFlags() == null || !item.getFlags().contains(RevisionFlag.FLOOR_DROPPED)) {
+                    visible.add(item);
+                }
+            }
+            byte[] docx = DocxRevisionWriter.write(original, fileName, canonical,
+                    document == null || document.detail() == null ? List.of() : document.detail().getSourceAnchors(),
+                    visible);
+            return java.util.Base64.getEncoder().encodeToString(docx);
+        }
+        return "{\"reviewId\":" + review.getReviewId()
+                + ",\"reviewPackageSha256\":\"" + review.getReviewPackageSha256() + "\"}";
+    }
+
+    /** 意见书四段。不把缺失的法律原文写成已核验依据。 */
+    private String opinion(ReviewDetail review) {
+        int redLines = 0;
+        int insufficient = 0;
+        for (FindingItem finding : store.findFindings(review.getReviewId())) {
+            if (finding.isRedLine() && finding.getStatus() == CheckStatus.RISK) {
+                redLines++;
+            }
+            if (finding.getStatus() == CheckStatus.INSUFFICIENT_EVIDENCE) {
+                insufficient++;
+            }
+        }
+        return """
+                # 意见书
+                本文件不能替代律师审查或正式法律意见。
+                ## 能否在当前红线确认下继续谈
+                未关闭红线 %d 条。未确认前不能签核通过。
+                ## 签约前事项
+                先处理红线和证据不足项，再谈其余修改。
+                ## 谈判顺序
+                先付款期限和责任上限，再争议解决和其他条款。
+                ## 需要客户确认的事实
+                证据不足 %d 条。法律合规在没有已发布核验快照时记为待核，不单列已核依据。
+                """.formatted(redLines, insufficient);
+    }
+
+    /** 记下阶段输入和输出哈希。 */
+    private void recordStep(ReviewDetail review, ReviewStage stage, String inputSha256, String outputSha256) {
+        store.saveReviewStep(new ContractRepository.ReviewStep(
+                store.nextId(), review.getReviewId(), stage, inputSha256, outputSha256));
+    }
+
+    /**
+     * 写入待投递任务。进程内路径立刻执行；有队列时只留下任务。
+     */
+    void dispatch(ReviewDetail review, ReviewStage stage, String inputSha256) {
+        String key = jobKey(review.getReviewId(), stage, inputSha256);
+        ContractRepository.ReviewJob existing = store.findReviewJob(key);
+        if (existing == null) {
+            store.saveReviewJob(new ContractRepository.ReviewJob(
+                    store.nextId(), review.getReviewId(), stage, inputSha256, key, ReviewJobStatus.PENDING));
+        } else if (existing.status() == ReviewJobStatus.FAILED) {
+            publisher.requeue(key);
+        }
+        if (inline) {
+            publisher.deliver(key);
+        }
+    }
+
+    /**
+     * 消费一条阶段消息。审查、阶段或输入哈希对不上就跳过。
+     *
+     * @param message 队列消息
+     */
+    public void applyStage(ReviewStageMessage message) {
+        if (message == null || message.messageKey() == null) {
+            return;
+        }
+        ContractRepository.ReviewJob job = store.findReviewJob(message.messageKey());
+        if (job == null || job.reviewId() != message.reviewId()
+                || !job.inputSha256().equals(message.inputSha256())) {
+            return;
+        }
+        applyJob(job);
+    }
+
+    /** 执行阶段。已经签核、阶段已往前，或同一输入已经记过阶段哈希时不再执行。 */
+    private void applyJob(ContractRepository.ReviewJob job) {
+        ReviewDetail review = store.findReview(job.reviewId());
+        if (review == null || review.getStage() == ReviewStage.SIGNED) {
+            return;
+        }
+        if (review.getStage() != ReviewStage.FAILED && review.getStage().getCode() > job.stage().getCode()) {
+            return;
+        }
+        if (alreadyApplied(job.reviewId(), job.stage(), job.inputSha256())) {
+            return;
+        }
+        if (job.stage() == ReviewStage.JUDGED) {
+            judge(review, job.inputSha256());
+        }
+    }
+
+    /** 跑检查并记下判定阶段。模型没有结果时审查失败，不记成功阶段，方便同一键重试。 */
+    private void judge(ReviewDetail review, String inputSha256) {
+        ContractRepository.StoredDocument document = store.findDocument(review.getDocumentId());
+        if (document == null) {
+            throw new BusinessException(ErrorCode.CONTRACT_DOCUMENT_NOT_FOUND);
+        }
+        boolean judged = runChecks(review, document);
+        review.setStage(judged ? ReviewStage.JUDGED : ReviewStage.FAILED);
+        review.setComplete(judged);
+        review.setFailure(judged ? null : modelUnavailable());
+        review.setUpdatedAt(Instant.now());
+        store.saveReview(review);
+        if (judged) {
+            recordStep(review, ReviewStage.JUDGED, inputSha256,
+                    Digests.sha256Hex(String.valueOf(store.findFindings(review.getReviewId()).size())));
+        }
+    }
+
+    /** 同一审查、同一阶段、同一输入已经有阶段哈希。 */
+    private boolean alreadyApplied(long reviewId, ReviewStage stage, String inputSha256) {
+        for (ContractRepository.ReviewStep step : store.findReviewSteps(reviewId)) {
+            if (step.stage() == stage && inputSha256.equals(step.inputSha256())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 审查、阶段和输入哈希组成稳定消息键。 */
+    private static String jobKey(long reviewId, ReviewStage stage, String inputSha256) {
+        return reviewId + ":" + stage.getCode() + ":" + inputSha256;
     }
 
     private <T> PageResponse<T> page(List<T> values, int page, int size) {
